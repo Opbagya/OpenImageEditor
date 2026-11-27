@@ -171,6 +171,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const selectedAttachment = attachments.find((a) => a.id === selectedAttachmentId) || null;
   const selectedRegion = regions.find((r) => r.id === selectedRegionId) || null;
 
+  const tryCapturePointer = (el: HTMLElement, pointerId: number) => {
+    try {
+      el.setPointerCapture(pointerId);
+    } catch {
+      // Synthetic or rapidly lifted pointer IDs need not throw
+    }
+  };
+
   const toNorm = (clientX: number, clientY: number): Point => {
     const rect = frameRef.current?.getBoundingClientRect();
     if (!rect || rect.width === 0 || rect.height === 0) return { x: 0.5, y: 0.5 };
@@ -274,7 +282,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       onSelectAttachment(null);
       onSelectRegion(null);
       if (zoom > 1.02 || Math.abs(pan.x) > 2 || Math.abs(pan.y) > 2) {
-        e.currentTarget.setPointerCapture(e.pointerId);
+        tryCapturePointer(e.currentTarget, e.pointerId);
         panDragRef.current = {
           pointerId: e.pointerId,
           startX: e.clientX,
@@ -322,7 +330,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     }
 
     if (['pencil', 'circle', 'rect', 'lasso'].includes(activeTool)) {
-      e.currentTarget.setPointerCapture(e.pointerId);
+      tryCapturePointer(e.currentTarget, e.pointerId);
       setIsDrawing(true);
       setDrawingPoints([pt]);
       onSelectAttachment(null);
