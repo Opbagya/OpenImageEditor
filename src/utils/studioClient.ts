@@ -381,7 +381,7 @@ function friendlyApiError(providerLabel: string, status: number, bodyText: strin
     const parsed = JSON.parse(bodyText);
     const msg = parsed?.error?.message || parsed?.message || parsed?.error;
     if (status === 429 && providerLabel === 'Google Gemini') {
-      return 'Google AI Studio free keys have 0 image quota. Enable billing in AI Studio or use OpenAI / Your own key.';
+      return 'Google AI Studio free keys have 0 image quota. Enable billing in AI Studio, use OpenAI / Your own key, or ask Antigravity to edit via local Coding Agents.';
     }
     if (status === 429) {
       return `${providerLabel} quota or billing limit reached on this key.`;

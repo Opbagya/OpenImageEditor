@@ -7,6 +7,28 @@ function parseDataUrl(dataUrl) {
   return { mimeType: match[1], base64: match[2], buffer: Buffer.from(match[2], 'base64') };
 }
 
+function friendlyServerApiError(providerLabel, status, bodyText) {
+  try {
+    const parsed = JSON.parse(bodyText);
+    const msg = parsed?.error?.message || parsed?.message || parsed?.error;
+    if (status === 429 && providerLabel === 'Google Gemini') {
+      return 'Google AI Studio free keys have 0 image quota. Enable billing in AI Studio, use OpenAI / Your own key, or ask Antigravity to edit via local Coding Agents.';
+    }
+    if (status === 429) {
+      return `${providerLabel} quota or billing limit reached on this key.`;
+    }
+    if (typeof msg === 'string' && msg.trim()) {
+      return `${providerLabel}: ${msg.split('\n')[0].slice(0, 180)}`;
+    }
+  } catch {
+    // Plain text fallback
+  }
+  if (status === 401 || status === 403) {
+    return `${providerLabel} did not accept this API key. Check your key in Settings.`;
+  }
+  return `${providerLabel} could not complete this request (${status}).`;
+}
+
 function buildCompositePrompt({ prompt, style, attachments = [], regions = [], queue = [] }) {
   const sections = [];
   if (prompt?.trim()) sections.push(`Primary instruction: ${prompt.trim()}`);
@@ -143,7 +165,7 @@ async function runGoogleImage({ cfg, fullPrompt, baseImageDataUrl, annotatedData
     })
   });
 
-  if (!res.ok) throw new Error(`Google Gemini (${res.status}): ${await res.text()}`);
+  if (!res.ok) throw new Error(friendlyServerApiError('Google Gemini', res.status, await res.text()));
   const data = await res.json();
   const images = [];
   let textReply = '';
@@ -167,7 +189,7 @@ async function runOpenAIImages({ cfg, fullPrompt, baseImageDataUrl, annotatedDat
       headers: { Authorization: `Bearer ${cfg.key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ model, prompt: fullPrompt, n: 1, size: '1024x1024' })
     });
-    if (!res.ok) throw new Error(`OpenAI (${res.status}): ${await res.text()}`);
+    if (!res.ok) throw new Error(friendlyServerApiError('OpenAI', res.status, await res.text()));
     const data = await res.json();
     const images = (data.data || []).map((d) => (d.b64_json ? `data:image/png;base64,${d.b64_json}` : d.url)).filter(Boolean);
     return { images, textReply: 'Generated with OpenAI.', provider: 'openai', model };
@@ -191,7 +213,7 @@ async function runOpenAIImages({ cfg, fullPrompt, baseImageDataUrl, annotatedDat
     headers: { Authorization: `Bearer ${cfg.key}` },
     body: form
   });
-  if (!res.ok) throw new Error(`OpenAI (${res.status}): ${await res.text()}`);
+  if (!res.ok) throw new Error(friendlyServerApiError('OpenAI', res.status, await res.text()));
   const data = await res.json();
   const images = (data.data || []).map((d) => (d.b64_json ? `data:image/png;base64,${d.b64_json}` : d.url)).filter(Boolean);
   return { images, textReply: 'Edited with OpenAI.', provider: 'openai', model };
@@ -212,7 +234,7 @@ async function runOpenAIResponses({ cfg, fullPrompt, baseImageDataUrl, annotated
       tools: [{ type: 'image_generation' }]
     })
   });
-  if (!res.ok) throw new Error(`Responses API (${res.status}): ${await res.text()}`);
+  if (!res.ok) throw new Error(friendlyServerApiError('OpenAI Responses', res.status, await res.text()));
   const data = await res.json();
   const images = [];
   let textReply = '';
@@ -255,7 +277,7 @@ async function runAnthropicAgent({ cfg, fullPrompt, baseImageDataUrl, annotatedD
       messages: [{ role: 'user', content }]
     })
   });
-  if (!res.ok) throw new Error(`Anthropic (${res.status}): ${await res.text()}`);
+  if (!res.ok) throw new Error(friendlyServerApiError('Claude', res.status, await res.text()));
   const data = await res.json();
   const text = (data.content || []).map((c) => c.text || '').join('\n');
   const svgMatch = text.match(/<svg_overlay>([\s\S]*?)<\/svg_overlay>/i);
@@ -300,7 +322,7 @@ export async function runImageEditJob(payload) {
       headers: { Authorization: `Bearer ${cfg.key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ model: ck.model, messages: [{ role: 'user', content }], modalities: ['image', 'text'] })
     });
-    if (!res.ok) throw new Error(`Custom service (${res.status}): ${await res.text()}`);
+    if (!res.ok) throw new Error(friendlyServerApiError(ck.name || ck.model, res.status, await res.text()));
     const data = await res.json();
     const msg = data.choices?.[0]?.message || {};
     const images = (msg.images || []).map((i) => i.image_url?.url || i.url).filter(Boolean);

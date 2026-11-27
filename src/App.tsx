@@ -868,7 +868,7 @@ export function App() {
 
       {/* Non-blocking Toast (standard neutral webapp font colour — never yellow or red) */}
       {toast && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-40 px-4 py-2.5 rounded-2xl text-xs font-medium shadow-2xl border border-white/15 bg-[#1e1f20]/95 text-[#e3e3e3] backdrop-blur-md max-w-[90vw] sm:max-w-lg text-center leading-relaxed pointer-events-none">
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-40 px-4 py-2.5 rounded-2xl text-xs font-medium shadow-2xl border border-white/15 bg-[#1e1f20]/95 text-[#e3e3e3] backdrop-blur-md max-w-[90vw] sm:max-w-lg max-h-40 overflow-y-auto text-center leading-relaxed pointer-events-auto">
           {toast.text}
         </div>
       )}
