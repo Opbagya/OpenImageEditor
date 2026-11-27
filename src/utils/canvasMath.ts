@@ -190,7 +190,19 @@ export async function generateMaskAndAnnotatedImages({
     for (const r of regions) {
       if (r.tool === 'rect') {
         mctx.fillRect(r.bbox.x * width, r.bbox.y * height, r.bbox.w * width, r.bbox.h * height);
-      } else if (r.tool === 'magic') {
+      } else if (r.tool === 'circle') {
+        mctx.beginPath();
+        mctx.ellipse(
+          (r.bbox.x + r.bbox.w / 2) * width,
+          (r.bbox.y + r.bbox.h / 2) * height,
+          Math.max(4, (r.bbox.w / 2) * width),
+          Math.max(4, (r.bbox.h / 2) * height),
+          0,
+          0,
+          Math.PI * 2
+        );
+        mctx.fill();
+      } else if (r.tool === 'lasso' || r.tool === 'magic') {
         if (r.points.length >= 3) {
           mctx.beginPath();
           mctx.moveTo(r.points[0].x * width, r.points[0].y * height);
@@ -233,13 +245,26 @@ export async function generateMaskAndAnnotatedImages({
     if (r.tool === 'rect') {
       actx.fillRect(r.bbox.x * width, r.bbox.y * height, r.bbox.w * width, r.bbox.h * height);
       actx.strokeRect(r.bbox.x * width, r.bbox.y * height, r.bbox.w * width, r.bbox.h * height);
+    } else if (r.tool === 'circle') {
+      actx.beginPath();
+      actx.ellipse(
+        (r.bbox.x + r.bbox.w / 2) * width,
+        (r.bbox.y + r.bbox.h / 2) * height,
+        Math.max(4, (r.bbox.w / 2) * width),
+        Math.max(4, (r.bbox.h / 2) * height),
+        0,
+        0,
+        Math.PI * 2
+      );
+      actx.fill();
+      actx.stroke();
     } else if (r.points.length >= 2) {
       actx.beginPath();
       actx.moveTo(r.points[0].x * width, r.points[0].y * height);
       for (let i = 1; i < r.points.length; i++) {
         actx.lineTo(r.points[i].x * width, r.points[i].y * height);
       }
-      if (r.tool === 'magic') {
+      if (r.tool === 'lasso' || r.tool === 'magic') {
         actx.closePath();
         actx.fill();
       }

@@ -1,7 +1,9 @@
 export type ToolMode =
   | 'select'
   | 'pencil'
+  | 'circle'
   | 'rect'
+  | 'lasso'
   | 'magic'
   | 'text'
   | 'crop';
@@ -36,7 +38,7 @@ export interface AttachmentItem {
 
 export interface EditRegion {
   id: string;
-  tool: 'pencil' | 'rect' | 'magic';
+  tool: 'pencil' | 'circle' | 'rect' | 'lasso' | 'magic';
   label: string;
   points: Point[];
   bbox: BBox;

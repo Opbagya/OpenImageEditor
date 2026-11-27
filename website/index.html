@@ -257,14 +257,14 @@
               </div>
               <span class="os-badge">M1 / M2 / M3 / M4</span>
             </div>
-            <p class="os-desc">Runs offline on your Mac with full local key vault, HEIC support, and coding agent link.</p>
+            <p class="os-desc">Runs natively on your Mac as a desktop app with offline tools, HEIC support, and optional coding agent link.</p>
             <ol class="os-steps">
-              <li>Download and unzip the Mac bundle.</li>
-              <li>Double-click <code>start-mac-linux.command</code>.</li>
+              <li>Download and double-click the <code>.dmg</code> installer.</li>
+              <li>Drag <strong>OpenImageEditor</strong> to <strong>Applications</strong> <em>(first launch: right-click &rarr; <strong>Open</strong> if macOS asks)</em>.</li>
             </ol>
-            <div class="hash-box" data-hash="mac">SHA-256: a781d27cc232...abc40cef</div>
+            <div class="hash-box" data-hash="mac">SHA-256: generating...</div>
             <div class="os-actions">
-              <a class="btn small solid" href="./downloads/OpenImageEditor-mac-arm64.zip" download>Download Mac .zip</a>
+              <a class="btn small solid" href="./downloads/OpenImageEditor-mac-arm64.dmg" download>Download Mac .dmg</a>
               <a class="btn small" href="https://github.com/Opbagya/OpenImageEditor/releases/latest" data-gh-releases target="_blank" rel="noopener noreferrer">GitHub Release</a>
             </div>
           </article>
@@ -280,15 +280,15 @@
               </div>
               <span class="os-badge">Windows 10 / 11</span>
             </div>
-            <p class="os-desc">Offline Windows bundle with local Studio server, encrypted key storage, and all image formats.</p>
+            <p class="os-desc">Installs straight into your Start Menu &amp; Desktop in one click via Edge or Chrome — no zip files or terminal setup needed.</p>
             <ol class="os-steps">
-              <li>Download and extract the Windows zip folder.</li>
-              <li>Double-click <code>start-windows.bat</code> to open Studio.</li>
+              <li>Click <strong>Install Windows App</strong> below in Chrome or Edge.</li>
+              <li>Or download the <strong>Portable .zip</strong> and double-click <code>start-windows.bat</code>.</li>
             </ol>
-            <div class="hash-box" data-hash="win">SHA-256: d2641ed879ac...fae2b914</div>
+            <div class="hash-box" data-hash="win">SHA-256: generating...</div>
             <div class="os-actions">
-              <a class="btn small solid" href="./downloads/OpenImageEditor-win-x64.zip" download>Download Windows .zip</a>
-              <a class="btn small" href="https://github.com/Opbagya/OpenImageEditor/releases/latest" data-gh-releases target="_blank" rel="noopener noreferrer">GitHub Release</a>
+              <a class="btn small solid" href="./studio/?install=1">Install Windows App</a>
+              <a class="btn small" href="./downloads/OpenImageEditor-win-x64.zip" download>Portable .zip</a>
             </div>
           </article>
 
@@ -349,7 +349,7 @@
             </svg>
             <div>
               <strong>Verified safe downloads</strong>
-              <span>Every zip file is built in the open from MIT-licensed source code on GitHub, served over HTTPS, and matched to a public SHA-256 fingerprint. No hidden trackers or adware.</span>
+              <span>Every Mac .dmg and zip bundle is built in the open from MIT-licensed source code on GitHub, served over HTTPS, and matched to a public SHA-256 fingerprint. No hidden trackers or adware.</span>
             </div>
           </div>
           <a class="btn small" href="./downloads/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">View SHA256SUMS.txt</a>
@@ -369,7 +369,7 @@
           <div class="step-card">
             <div class="step-num">STEP 1</div>
             <h3>Open on your device</h3>
-            <p>Download the zip for Mac or Windows, or tap <strong>Open Web App</strong> on iPhone or Android to save it for offline use.</p>
+            <p>Install the Mac <code>.dmg</code> or click <strong>Open Web App</strong> on Windows, iPhone, or Android to save it for offline use.</p>
           </div>
           <div class="step-card">
             <div class="step-num">STEP 2</div>
@@ -420,10 +420,6 @@
           <details class="faq-item">
             <summary>Which coding agents can I connect?</summary>
             <p>Claude Code, OpenCode, OpenAI Codex CLI, and Antigravity. Open Settings &rarr; Coding Agents inside the app to copy the setup command. Whenever your agent updates the image, the app refreshes automatically.</p>
-          </details>
-          <details class="faq-item">
-            <summary>How do I host this website and all downloads on my GitHub?</summary>
-            <p>Push the repository to GitHub and turn on GitHub Pages (Source: GitHub Actions). The included workflow automatically builds the site, deploys the live offline Web App at <code>/studio/</code>, and generates Mac, Windows, and offline web zip files with SHA-256 checksums.</p>
           </details>
         </div>
       </div>

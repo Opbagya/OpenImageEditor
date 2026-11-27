@@ -2,6 +2,7 @@ node_modules/
 dist/
 .wrangler/
 .tmp-pkg/
+.tmp-dmg/
 .openimageeditor/
 .github/workflows/
 .DS_Store

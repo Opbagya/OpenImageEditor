@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { buildMacDmg } from './build-mac-dmg.mjs';
 
 const execFileAsync = promisify(execFile);
 const root = resolve(process.cwd());
@@ -10,38 +11,44 @@ const downloadsDir = join(root, 'website', 'downloads');
 const tmpDir = join(root, '.tmp-pkg');
 
 await rm(tmpDir, { recursive: true, force: true });
+await rm(join(downloadsDir, 'OpenImageEditor-mac-arm64.zip'), { force: true });
 await mkdir(downloadsDir, { recursive: true });
-await mkdir(join(tmpDir, 'mac'), { recursive: true });
 await mkdir(join(tmpDir, 'win'), { recursive: true });
 await mkdir(join(tmpDir, 'web'), { recursive: true });
 
 const sharedItems = ['bin', 'server', 'dist', 'package.json', 'package-lock.json', 'SKILL.md', 'README.md'];
-
 for (const item of sharedItems) {
-  await cp(join(root, item), join(tmpDir, 'mac', item), { recursive: true });
   await cp(join(root, item), join(tmpDir, 'win', item), { recursive: true });
 }
-await cp(join(root, 'start-mac-linux.command'), join(tmpDir, 'mac', 'start-mac-linux.command'));
 await cp(join(root, 'start-windows.bat'), join(tmpDir, 'win', 'start-windows.bat'));
 await cp(join(root, 'dist'), join(tmpDir, 'web'), { recursive: true });
 
-const bundles = [
-  { dir: join(tmpDir, 'mac'), out: join(downloadsDir, 'OpenImageEditor-mac-arm64.zip'), name: 'OpenImageEditor-mac-arm64.zip' },
-  { dir: join(tmpDir, 'win'), out: join(downloadsDir, 'OpenImageEditor-win-x64.zip'), name: 'OpenImageEditor-win-x64.zip' },
-  { dir: join(tmpDir, 'web'), out: join(downloadsDir, 'OpenImageEditor-offline-webapp.zip'), name: 'OpenImageEditor-offline-webapp.zip' }
-];
+const outputs = [];
+
+// 1. Native macOS .dmg (Apple Silicon) when built on macOS
+const macDmgPath = join(downloadsDir, 'OpenImageEditor-mac-arm64.dmg');
+await buildMacDmg(root, macDmgPath);
+outputs.push({ key: 'mac', path: macDmgPath, name: 'OpenImageEditor-mac-arm64.dmg' });
+
+// 2. Portable Windows x64 zip
+const winZipPath = join(downloadsDir, 'OpenImageEditor-win-x64.zip');
+await rm(winZipPath, { force: true });
+await execFileAsync('zip', ['-rq', winZipPath, '.'], { cwd: join(tmpDir, 'win') });
+outputs.push({ key: 'win', path: winZipPath, name: 'OpenImageEditor-win-x64.zip' });
+
+// 3. Offline web/mobile bundle zip
+const webZipPath = join(downloadsDir, 'OpenImageEditor-offline-webapp.zip');
+await rm(webZipPath, { force: true });
+await execFileAsync('zip', ['-rq', webZipPath, '.'], { cwd: join(tmpDir, 'web') });
+outputs.push({ key: 'web', path: webZipPath, name: 'OpenImageEditor-offline-webapp.zip' });
 
 const shaMap = {};
 const sums = [];
-for (const b of bundles) {
-  await rm(b.out, { force: true });
-  await execFileAsync('zip', ['-rq', b.out, '.'], { cwd: b.dir });
-  const bytes = await readFile(b.out);
+for (const item of outputs) {
+  const bytes = await readFile(item.path);
   const sha = createHash('sha256').update(bytes).digest('hex');
-  sums.push(`${sha}  ${b.name}`);
-  if (b.name.includes('mac')) shaMap.mac = sha;
-  else if (b.name.includes('win')) shaMap.win = sha;
-  else shaMap.web = sha;
+  sums.push(`${sha}  ${item.name}`);
+  shaMap[item.key] = sha;
 }
 
 await writeFile(join(downloadsDir, 'SHA256SUMS.txt'), sums.join('\n') + '\n', 'utf8');
@@ -51,4 +58,4 @@ await writeFile(
   'utf8'
 );
 await rm(tmpDir, { recursive: true, force: true });
-console.log('Packaged OS bundles with SHA-256 checksums:\n' + sums.join('\n'));
+console.log('Packaged OS installers & bundles with SHA-256 checksums:\n' + sums.join('\n'));

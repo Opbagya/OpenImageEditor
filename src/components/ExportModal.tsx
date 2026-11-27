@@ -50,11 +50,25 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         scale,
         quality: quality / 100
       });
+      const safeName = (projectName || 'image').replace(/[^a-zA-Z0-9_-]+/g, '-').toLowerCase();
+      const filename = `${safeName}-${scale}.${extension}`;
+      const webkitSave = (window as unknown as { webkit?: { messageHandlers?: { oieSaveFile?: { postMessage: (msg: { filename: string; base64: string }) => void } } } })
+        .webkit?.messageHandlers?.oieSaveFile;
+      if (webkitSave) {
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        let binary = '';
+        const chunk = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunk) {
+          binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+        }
+        webkitSave.postMessage({ filename, base64: btoa(binary) });
+        onClose();
+        return;
+      }
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      const safeName = (projectName || 'image').replace(/[^a-zA-Z0-9_-]+/g, '-').toLowerCase();
       a.href = url;
-      a.download = `${safeName}-${scale}.${extension}`;
+      a.download = filename;
       document.body.appendChild(a);
       a.click();
       a.remove();

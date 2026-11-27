@@ -1,7 +1,9 @@
 import React, { useRef, useState } from 'react';
 import {
+  Circle,
   Eraser,
   ImagePlus,
+  Lasso,
   Layers,
   MousePointer2,
   Pencil,
@@ -31,6 +33,10 @@ interface CanvasStageProps {
   canvasWidth: number;
   canvasHeight: number;
   zoom: number;
+  pan: { x: number; y: number };
+  onZoomChange: (z: number) => void;
+  onPanChange: (p: { x: number; y: number }) => void;
+  onResetView: () => void;
   activeTool: ToolMode;
   onSelectTool: (t: ToolMode) => void;
   adjustments: Adjustments;
@@ -66,7 +72,9 @@ interface CanvasStageProps {
 const TOOLS: { id: ToolMode; label: string; shortcut: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'select', label: 'Select / Move', shortcut: 'V', icon: MousePointer2 },
   { id: 'pencil', label: 'Pencil Circle / Draw', shortcut: 'P', icon: Pencil },
+  { id: 'circle', label: 'Circle / Oval', shortcut: 'O', icon: Circle },
   { id: 'rect', label: 'Box Select', shortcut: 'R', icon: Square },
+  { id: 'lasso', label: 'Lasso Freehand', shortcut: 'L', icon: Lasso },
   { id: 'magic', label: 'Magic Object', shortcut: 'W', icon: Wand2 },
   { id: 'text', label: 'Add Text', shortcut: 'T', icon: Type }
 ];
@@ -87,6 +95,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   canvasWidth,
   canvasHeight,
   zoom,
+  pan,
+  onZoomChange,
+  onPanChange,
+  onResetView,
   activeTool,
   onSelectTool,
   adjustments,
@@ -119,6 +131,27 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onDropFiles
 }) => {
   const frameRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{
+    active: boolean;
+    startDist: number;
+    startZoom: number;
+    prevZoom: number;
+    lastMidX: number;
+    lastMidY: number;
+    curPanX: number;
+    curPanY: number;
+  } | null>(null);
+  const panDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    origPanX: number;
+    origPanY: number;
+  } | null>(null);
+  const suppressDrawUntilAllUpRef = useRef(false);
+  const [isPinching, setIsPinching] = useState(false);
   const [drawingPoints, setDrawingPoints] = useState<Point[]>([]);
   const [isDrawing, setIsDrawing] = useState(false);
   const [dragState, setDragState] = useState<{
@@ -147,8 +180,92 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     };
   };
 
+  // Multi-touch two-finger pinch-to-zoom + pan across the whole canvas stage (even when image is small)
+  const handleStageContainerPointerDownCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    if (target.closest('input, textarea, select')) return;
+
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointersRef.current.size === 2) {
+      const pts = Array.from(activePointersRef.current.values());
+      const dist = Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+      const midX = (pts[0].x + pts[1].x) / 2;
+      const midY = (pts[0].y + pts[1].y) / 2;
+
+      setIsDrawing(false);
+      setDrawingPoints([]);
+      setDragState(null);
+      panDragRef.current = null;
+      suppressDrawUntilAllUpRef.current = true;
+      setIsPinching(true);
+
+      pinchRef.current = {
+        active: true,
+        startDist: dist,
+        startZoom: zoom,
+        prevZoom: zoom,
+        lastMidX: midX,
+        lastMidY: midY,
+        curPanX: pan.x,
+        curPanY: pan.y
+      };
+      e.stopPropagation();
+    }
+  };
+
+  const handleStageContainerPointerMoveCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!activePointersRef.current.has(e.pointerId)) return;
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pinchRef.current?.active && activePointersRef.current.size >= 2) {
+      const pts = Array.from(activePointersRef.current.values());
+      const dist = Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+      const midX = (pts[0].x + pts[1].x) / 2;
+      const midY = (pts[0].y + pts[1].y) / 2;
+
+      const pinch = pinchRef.current;
+      const nextZoom = Math.min(5, Math.max(0.5, pinch.startZoom * (dist / pinch.startDist)));
+      const scaleRatio = nextZoom / pinch.prevZoom;
+
+      const stageRect = stageRef.current?.getBoundingClientRect();
+      const cx = stageRect ? stageRect.left + stageRect.width / 2 : midX;
+      const cy = stageRect ? stageRect.top + stageRect.height / 2 : midY;
+      const ox = pinch.lastMidX - cx;
+      const oy = pinch.lastMidY - cy;
+
+      const nextPanX = (pinch.curPanX - ox) * scaleRatio + ox + (midX - pinch.lastMidX);
+      const nextPanY = (pinch.curPanY - oy) * scaleRatio + oy + (midY - pinch.lastMidY);
+
+      pinch.prevZoom = nextZoom;
+      pinch.curPanX = nextPanX;
+      pinch.curPanY = nextPanY;
+      pinch.lastMidX = midX;
+      pinch.lastMidY = midY;
+
+      onZoomChange(Number(nextZoom.toFixed(3)));
+      onPanChange({ x: Math.round(nextPanX), y: Math.round(nextPanY) });
+      e.stopPropagation();
+    }
+  };
+
+  const handleStageContainerPointerUpCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+    activePointersRef.current.delete(e.pointerId);
+    if (panDragRef.current?.pointerId === e.pointerId) {
+      panDragRef.current = null;
+    }
+    if (activePointersRef.current.size < 2 && pinchRef.current?.active) {
+      pinchRef.current = null;
+      setIsPinching(false);
+    }
+    if (activePointersRef.current.size === 0) {
+      suppressDrawUntilAllUpRef.current = false;
+    }
+  };
+
   const handleStagePointerDown = async (e: React.PointerEvent<HTMLDivElement>) => {
     if (!baseImageDataUrl) return;
+    if (suppressDrawUntilAllUpRef.current || activePointersRef.current.size > 1) return;
     if ((e.target as HTMLElement).closest('[data-overlay-interactive="true"]')) return;
 
     const pt = toNorm(e.clientX, e.clientY);
@@ -156,6 +273,16 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     if (activeTool === 'select') {
       onSelectAttachment(null);
       onSelectRegion(null);
+      if (zoom > 1.02 || Math.abs(pan.x) > 2 || Math.abs(pan.y) > 2) {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        panDragRef.current = {
+          pointerId: e.pointerId,
+          startX: e.clientX,
+          startY: e.clientY,
+          origPanX: pan.x,
+          origPanY: pan.y
+        };
+      }
       return;
     }
 
@@ -194,7 +321,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       return;
     }
 
-    if (['pencil', 'rect'].includes(activeTool)) {
+    if (['pencil', 'circle', 'rect', 'lasso'].includes(activeTool)) {
       e.currentTarget.setPointerCapture(e.pointerId);
       setIsDrawing(true);
       setDrawingPoints([pt]);
@@ -204,6 +331,16 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   };
 
   const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (suppressDrawUntilAllUpRef.current || activePointersRef.current.size > 1) return;
+
+    if (panDragRef.current && panDragRef.current.pointerId === e.pointerId) {
+      onPanChange({
+        x: Math.round(panDragRef.current.origPanX + (e.clientX - panDragRef.current.startX)),
+        y: Math.round(panDragRef.current.origPanY + (e.clientY - panDragRef.current.startY))
+      });
+      return;
+    }
+
     if (dragState && frameRef.current) {
       const rect = frameRef.current.getBoundingClientRect();
       const dx = (e.clientX - dragState.startX) / rect.width;
@@ -242,7 +379,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
     if (!isDrawing) return;
     const pt = toNorm(e.clientX, e.clientY);
-    if (activeTool === 'rect') {
+    if (activeTool === 'rect' || activeTool === 'circle') {
       setDrawingPoints((prev) => (prev.length ? [prev[0], pt] : [pt]));
     } else {
       setDrawingPoints((prev) => [...prev, pt]);
@@ -250,6 +387,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   };
 
   const handleStagePointerUp = () => {
+    panDragRef.current = null;
     if (dragState) {
       setDragState(null);
       return;
@@ -263,7 +401,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       if (bbox.w > 0.018 && bbox.h > 0.018) {
         const id = `reg-${Date.now()}`;
         const label =
-          tool === 'pencil'
+          tool === 'circle' || tool === 'pencil' || tool === 'lasso'
             ? `Circled #${regions.length + 1}`
             : `Area #${regions.length + 1}`;
 
@@ -313,6 +451,22 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     const fill = selected ? 'rgba(123, 170, 247, 0.30)' : 'rgba(123, 170, 247, 0.18)';
     const stroke = selected ? '#8ab4f8' : 'rgba(123, 170, 247, 0.85)';
 
+    if (tool === 'circle' && pts.length >= 2) {
+      const box = computeBBox(pts);
+      return (
+        <ellipse
+          key={key}
+          cx={(box.x + box.w / 2) * 1000}
+          cy={(box.y + box.h / 2) * 1000}
+          rx={Math.max(4, (box.w / 2) * 1000)}
+          ry={Math.max(4, (box.h / 2) * 1000)}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={strokeW * 2}
+        />
+      );
+    }
+
     if ((tool === 'rect' || tool === 'magic') && pts.length >= 2) {
       const box = computeBBox(pts);
       return (
@@ -332,11 +486,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
     if (pts.length >= 2) {
       const d = pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x * 1000} ${p.y * 1000}`).join(' ');
+      const isClosed = tool === 'lasso';
       return (
         <path
           key={key}
-          d={d}
-          fill="none"
+          d={isClosed ? `${d} Z` : d}
+          fill={isClosed ? fill : 'none'}
           stroke={stroke}
           strokeWidth={tool === 'pencil' ? 9 : strokeW * 2}
           strokeLinecap="round"
@@ -492,7 +647,43 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         </div>
       ) : (
         /* ACTIVE IMAGE STAGE */
-        <div className="relative flex-1 w-full h-full flex items-center justify-center p-3 md:p-8 overflow-hidden">
+        <div
+          ref={stageRef}
+          onPointerDownCapture={handleStageContainerPointerDownCapture}
+          onPointerMoveCapture={handleStageContainerPointerMoveCapture}
+          onPointerUpCapture={handleStageContainerPointerUpCapture}
+          onPointerCancelCapture={handleStageContainerPointerUpCapture}
+          onPointerDown={(e) => {
+            if (activeTool === 'select' && (zoom > 1.02 || Math.abs(pan.x) > 2 || Math.abs(pan.y) > 2)) {
+              handleStagePointerDown(e);
+            }
+          }}
+          onPointerMove={(e) => {
+            if (panDragRef.current) handleStagePointerMove(e);
+          }}
+          onPointerUp={handleStagePointerUp}
+          onWheel={(e) => {
+            if (e.ctrlKey || e.metaKey) {
+              e.preventDefault();
+              const factor = Math.exp(-e.deltaY * 0.01);
+              onZoomChange(Number(Math.min(5, Math.max(0.5, zoom * factor)).toFixed(3)));
+            }
+          }}
+          style={{ touchAction: 'none' }}
+          className="relative flex-1 w-full h-full flex items-center justify-center p-3 md:p-8 overflow-hidden"
+        >
+          {/* Mobile / Touch Zoom Reset Pill when zoomed or panned */}
+          {(Math.abs(zoom - 1) > 0.03 || Math.abs(pan.x) > 4 || Math.abs(pan.y) > 4) && (
+            <button
+              type="button"
+              data-overlay-interactive="true"
+              onClick={onResetView}
+              className="md:hidden absolute top-3 right-3 z-30 px-2.5 py-1 rounded-full bg-[#1e1f20]/90 border border-white/15 text-[11px] font-medium text-[#e3e3e3] shadow-lg backdrop-blur-md"
+            >
+              {Math.round(zoom * 100)}% · Reset
+            </button>
+          )}
+
           <div
             ref={frameRef}
             onPointerDown={handleStagePointerDown}
@@ -504,11 +695,17 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               height: aspectRatio < 1 ? 'min(62dvh, 80vw)' : undefined,
               maxWidth: '100%',
               maxHeight: '100%',
-              transform: `scale(${zoom})`,
+              transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
               touchAction: 'none'
             }}
-            className={`relative select-none shadow-[0_24px_80px_rgba(0,0,0,0.65)] rounded-sm overflow-visible transition-transform duration-100 ${
-              activeTool === 'select' ? 'cursor-default' : 'cursor-crosshair'
+            className={`relative select-none shadow-[0_24px_80px_rgba(0,0,0,0.65)] rounded-sm overflow-visible ${
+              isPinching ? 'transition-none' : 'transition-transform duration-100'
+            } ${
+              activeTool === 'select'
+                ? zoom > 1.02
+                  ? 'cursor-grab active:cursor-grabbing'
+                  : 'cursor-default'
+                : 'cursor-crosshair'
             }`}
           >
             {/* Base image */}

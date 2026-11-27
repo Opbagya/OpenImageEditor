@@ -65,6 +65,15 @@ export function App() {
 
   const [activeTool, setActiveTool] = useState<ToolMode>('select');
   const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [installPrompt, setInstallPrompt] = useState<{ prompt: () => Promise<void> } | null>(null);
+  const [showInstallHint, setShowInstallHint] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('install') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [selectedAttachmentId, setSelectedAttachmentId] = useState<string | null>(null);
   const [selectedRegionId, setSelectedRegionId] = useState<string | null>(null);
 
@@ -185,6 +194,7 @@ export function App() {
         })
       }));
       setZoom(1);
+      setPan({ x: 0, y: 0 });
       showToast(`Loaded ${file.name} (${decoded.width}×${decoded.height})`);
     } catch (e) {
       showToast((e as Error).message, 'error');
@@ -248,6 +258,24 @@ export function App() {
     }
   };
 
+  // Capture PWA install prompt (for 1-click Windows/Edge/Chrome/Android standalone install)
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as unknown as { prompt: () => Promise<void> });
+    };
+    const onInstalled = () => {
+      setInstallPrompt(null);
+      setShowInstallHint(false);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
   // Paste from clipboard (Ctrl/Cmd+V)
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
@@ -272,7 +300,9 @@ export function App() {
         else handleUndo();
       } else if (e.key.toLowerCase() === 'v') setActiveTool('select');
       else if (e.key.toLowerCase() === 'p') setActiveTool('pencil');
+      else if (e.key.toLowerCase() === 'o') setActiveTool('circle');
       else if (e.key.toLowerCase() === 'r') setActiveTool('rect');
+      else if (e.key.toLowerCase() === 'l') setActiveTool('lasso');
       else if (e.key.toLowerCase() === 'w') setActiveTool('magic');
       else if (e.key.toLowerCase() === 't') setActiveTool('text');
     };
@@ -488,7 +518,14 @@ export function App() {
         onUndo={handleUndo}
         onRedo={handleRedo}
         zoom={zoom}
-        onZoomChange={(z) => setZoom(z === 'fit' ? 1 : z)}
+        onZoomChange={(z) => {
+          if (z === 'fit') {
+            setZoom(1);
+            setPan({ x: 0, y: 0 });
+          } else {
+            setZoom(z);
+          }
+        }}
         activeTool={activeTool}
         onToggleCrop={() => setActiveTool((t) => (t === 'crop' ? 'select' : 'crop'))}
         compareMode={compareMode}
@@ -522,6 +559,13 @@ export function App() {
             canvasWidth={project.canvasWidth}
             canvasHeight={project.canvasHeight}
             zoom={zoom}
+            pan={pan}
+            onZoomChange={(nextZoom) => setZoom(Math.max(0.5, Math.min(5, nextZoom)))}
+            onPanChange={setPan}
+            onResetView={() => {
+              setZoom(1);
+              setPan({ x: 0, y: 0 });
+            }}
             activeTool={activeTool}
             onSelectTool={setActiveTool}
             adjustments={project.adjustments}
@@ -749,6 +793,41 @@ export function App() {
           })
         }
       />
+
+      {/* Optional 1-Click Install Banner (when arriving via Install Windows/Desktop App link) */}
+      {(installPrompt || showInstallHint) && (
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 px-4 py-2.5 rounded-2xl border border-white/15 bg-[#1e1f20]/95 text-[#e3e3e3] shadow-2xl backdrop-blur-md max-w-[92vw]">
+          <span className="text-xs leading-snug">
+            {installPrompt
+              ? 'Install OpenImageEditor on your device for 1-click offline launch.'
+              : 'Click the Install app icon in your browser address bar to add OpenImageEditor to your Start Menu & Desktop.'}
+          </span>
+          {installPrompt && (
+            <button
+              type="button"
+              onClick={async () => {
+                await installPrompt.prompt();
+                setInstallPrompt(null);
+                setShowInstallHint(false);
+              }}
+              className="px-3 py-1 rounded-full bg-[#7baaf7] text-[#0d1117] text-xs font-semibold shrink-0"
+            >
+              Install
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setInstallPrompt(null);
+              setShowInstallHint(false);
+            }}
+            className="text-xs text-white/60 hover:text-white shrink-0 px-1"
+            aria-label="Dismiss install hint"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Non-blocking Toast (standard neutral webapp font colour — never yellow or red) */}
       {toast && (
