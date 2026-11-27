@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
   Circle,
+  Edit3,
   Eraser,
   ImagePlus,
   Lasso,
@@ -54,8 +55,11 @@ interface CanvasStageProps {
   onDeleteRegion: (id: string) => void;
   onClearRegions: () => void;
   textLayers: TextLayer[];
+  selectedTextId: string | null;
+  onSelectTextLayer: (id: string | null) => void;
   onAddTextLayer: (layer: TextLayer) => void;
   onUpdateTextLayer: (id: string, patch: Partial<TextLayer>) => void;
+  onDeleteTextLayer: (id: string) => void;
   svgOverlays: SvgOverlayLayer[];
   onQueueItem: (targetId: string, targetTag: string, kind: 'region' | 'attachment', instruction: string) => void;
   onRunSingleEdit: (instruction: string, targetTag: string) => void;
@@ -116,8 +120,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onDeleteRegion,
   onClearRegions,
   textLayers,
+  selectedTextId,
+  onSelectTextLayer,
   onAddTextLayer,
   onUpdateTextLayer,
+  onDeleteTextLayer,
   svgOverlays,
   onQueueItem,
   onRunSingleEdit,
@@ -281,6 +288,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     if (activeTool === 'select') {
       onSelectAttachment(null);
       onSelectRegion(null);
+      onSelectTextLayer(null);
       if (zoom > 1.02 || Math.abs(pan.x) > 2 || Math.abs(pan.y) > 2) {
         tryCapturePointer(e.currentTarget, e.pointerId);
         panDragRef.current = {
@@ -779,6 +787,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       e.stopPropagation();
                       onSelectAttachment(att.id);
                       onSelectRegion(null);
+                      onSelectTextLayer(null);
                       setPopoverInput(att.instruction || '');
                       setDragState({
                         kind: 'move-att',
@@ -833,35 +842,82 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               })}
 
             {/* Text Layers */}
-            {textLayers.map((t) => (
-              <div
-                key={t.id}
-                data-overlay-interactive="true"
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  setDragState({
-                    kind: 'move-text',
-                    id: t.id,
-                    startX: e.clientX,
-                    startY: e.clientY,
-                    origX: t.x,
-                    origY: t.y,
-                    origW: 0,
-                    origH: 0
-                  });
-                }}
-                style={{
-                  left: `${t.x * 100}%`,
-                  top: `${t.y * 100}%`,
-                  color: t.color,
-                  backgroundColor: t.bgColor,
-                  fontSize: `clamp(11px, ${(t.fontSize / 1024) * 45}vw, 28px)`
-                }}
-                className="absolute px-2 py-0.5 rounded font-semibold cursor-move border border-dashed border-white/25 whitespace-nowrap"
-              >
-                {t.text}
-              </div>
-            ))}
+            {textLayers.map((t) => {
+              const isSel = selectedTextId === t.id;
+              return (
+                <div
+                  key={t.id}
+                  data-overlay-interactive="true"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    onSelectTextLayer(t.id);
+                    onSelectAttachment(null);
+                    onSelectRegion(null);
+                    setDragState({
+                      kind: 'move-text',
+                      id: t.id,
+                      startX: e.clientX,
+                      startY: e.clientY,
+                      origX: t.x,
+                      origY: t.y,
+                      origW: 0,
+                      origH: 0
+                    });
+                  }}
+                  style={{
+                    left: `${t.x * 100}%`,
+                    top: `${t.y * 100}%`,
+                    color: t.color,
+                    backgroundColor: t.bgColor,
+                    fontSize: `clamp(11px, ${(t.fontSize / 1024) * 45}vw, 28px)`
+                  }}
+                  className={`group absolute px-2 py-0.5 rounded font-semibold cursor-move whitespace-nowrap transition-shadow ${
+                    isSel
+                      ? 'ring-2 ring-[#7baaf7] border border-transparent shadow-[0_0_0_4px_rgba(123,170,247,0.18)]'
+                      : 'border border-dashed border-white/25 hover:border-[#7baaf7]/70'
+                  }`}
+                >
+                  <span>{t.text}</span>
+
+                  {/* Quick Edit / Delete pill on selected (or hovered) text layer */}
+                  <div
+                    className={`absolute -top-7 right-0 flex items-center gap-1 rounded-full bg-[#1e1f20]/95 border border-white/15 px-1.5 py-0.5 shadow-lg transition-opacity ${
+                      isSel ? 'opacity-100' : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const nextText = window.prompt('Edit text:', t.text);
+                        if (nextText !== null && nextText.trim()) {
+                          onUpdateTextLayer(t.id, { text: nextText.trim() });
+                        }
+                      }}
+                      title="Edit text"
+                      aria-label={`Edit ${t.text}`}
+                      className="p-1 rounded-full text-white/75 hover:bg-white/10 hover:text-white"
+                    >
+                      <Edit3 className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDeleteTextLayer(t.id);
+                      }}
+                      title="Delete text"
+                      aria-label={`Delete ${t.text}`}
+                      className="p-1 rounded-full text-white/75 hover:bg-white/10 hover:text-white"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
 
             {/* Pencil / Circle / Box / Lasso / Magic / Arrow Region SVG Overlay */}
             <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none">

@@ -30,7 +30,7 @@ const DEFAULT_AGENTS = [
     name: 'Claude Code',
     docsUrl: 'https://docs.anthropic.com/en/docs/claude-code/overview',
     keyUrl: 'https://console.anthropic.com/settings/keys',
-    command: 'npx openimageeditor open && claude',
+    command: 'npx -y github:Opbagya/OpenImageEditor open && claude',
     prompt: 'Read .openimageeditor/SKILL.md and edit the active image in OpenImageEditor.'
   },
   {
@@ -38,7 +38,7 @@ const DEFAULT_AGENTS = [
     name: 'OpenCode',
     docsUrl: 'https://opencode.ai/docs',
     keyUrl: 'https://opencode.ai/docs/providers',
-    command: 'npx openimageeditor open && opencode',
+    command: 'npx -y github:Opbagya/OpenImageEditor open && opencode',
     prompt: 'Read .openimageeditor/SKILL.md and update the open canvas with your edits.'
   },
   {
@@ -46,7 +46,7 @@ const DEFAULT_AGENTS = [
     name: 'OpenAI Codex CLI',
     docsUrl: 'https://github.com/openai/codex',
     keyUrl: 'https://platform.openai.com/api-keys',
-    command: 'npx openimageeditor open && codex',
+    command: 'npx -y github:Opbagya/OpenImageEditor open && codex',
     prompt: 'Follow .openimageeditor/SKILL.md to inspect circled areas and edit the image.'
   },
   {
@@ -54,7 +54,7 @@ const DEFAULT_AGENTS = [
     name: 'Antigravity',
     docsUrl: 'https://antigravity.google',
     keyUrl: 'https://aistudio.google.com/apikey',
-    command: 'npx openimageeditor open .',
+    command: 'npx -y github:Opbagya/OpenImageEditor open .',
     prompt: 'Read .openimageeditor/SKILL.md and inspect .openimageeditor/exports/current-canvas.png before editing.'
   }
 ];

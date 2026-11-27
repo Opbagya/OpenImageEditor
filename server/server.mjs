@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { randomInt } from 'node:crypto';
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { dirname, extname, join, normalize, resolve } from 'node:path';
@@ -28,7 +29,9 @@ import {
 const execFileAsync = promisify(execFile);
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = resolve(__dirname, '..');
-const DIST_DIR = join(PKG_ROOT, 'dist');
+const DIST_DIR = existsSync(join(PKG_ROOT, 'dist', 'index.html'))
+  ? join(PKG_ROOT, 'dist')
+  : join(PKG_ROOT, 'website', 'studio');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -226,7 +229,7 @@ export async function startStudioServer({ projectDir, port = 4319, lan = false }
               docsUrl: 'https://docs.anthropic.com/en/docs/claude-code/overview',
               keyUrl: 'https://console.anthropic.com/settings/keys',
               command: `cd "${activeProjectRoot}" && claude`,
-              prompt: `Read "${skillPath}" and inspect the current OpenImageEditor canvas via \`npx openimageeditor status\`. Keep API keys sealed in Studio.`
+              prompt: `Read "${skillPath}" and inspect the current OpenImageEditor canvas via \`npx -y github:Opbagya/OpenImageEditor status\`. Keep API keys sealed in Studio.`
             },
             {
               id: 'opencode',
@@ -249,7 +252,7 @@ export async function startStudioServer({ projectDir, port = 4319, lan = false }
               name: 'Antigravity',
               docsUrl: 'https://antigravity.google',
               keyUrl: 'https://aistudio.google.com/apikey',
-              command: `openimageeditor open "${activeProjectRoot}"`,
+              command: `npx -y github:Opbagya/OpenImageEditor open "${activeProjectRoot}"`,
               prompt: `Read "${skillPath}" and inspect .openimageeditor/exports/current-canvas.png before editing.`
             }
           ]

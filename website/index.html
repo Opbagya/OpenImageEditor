@@ -81,7 +81,7 @@
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </button>
-            <code class="cmd-code" data-cmd-text>npx openimageeditor open</code>
+            <code class="cmd-code" data-cmd-text>npx -y github:Opbagya/OpenImageEditor open</code>
             <button class="cmd-copy" type="button" data-copy-btn aria-label="Copy command">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="9" y="9" width="12" height="12" rx="2" />
@@ -90,13 +90,13 @@
             </button>
 
             <div class="cmd-menu" role="menu">
-              <button type="button" role="menuitem" data-label="Run" data-cmd="npx openimageeditor open">
-                <strong>Start Studio locally</strong>
-                <small>npx openimageeditor open</small>
+              <button type="button" role="menuitem" data-label="Run" data-cmd="npx -y github:Opbagya/OpenImageEditor open">
+                <strong>Start Studio locally (Option B)</strong>
+                <small>npx -y github:Opbagya/OpenImageEditor open</small>
               </button>
-              <button type="button" role="menuitem" data-label="Phone" data-cmd="npx openimageeditor open --lan">
+              <button type="button" role="menuitem" data-label="Phone" data-cmd="npx -y github:Opbagya/OpenImageEditor open --lan">
                 <strong>Open with iPhone &amp; Android Wi-Fi PIN</strong>
-                <small>npx openimageeditor open --lan</small>
+                <small>npx -y github:Opbagya/OpenImageEditor open --lan</small>
               </button>
               <button type="button" role="menuitem" data-label="Agent" data-cmd="Read .openimageeditor/SKILL.md and edit this image">
                 <strong>Prompt for Claude / OpenCode / Antigravity</strong>
@@ -257,15 +257,15 @@
               </div>
               <span class="os-badge">M1 / M2 / M3 / M4</span>
             </div>
-            <p class="os-desc">Runs natively on your Mac as a desktop app with offline tools, HEIC support, and optional coding agent link.</p>
+            <p class="os-desc">Install in 1 click through Safari or Chrome/Brave with zero Apple Gatekeeper popups — or run locally with Coding Agents.</p>
             <ol class="os-steps">
-              <li>Download and double-click the <code>.dmg</code> installer.</li>
-              <li>Drag <strong>OpenImageEditor</strong> to <strong>Applications</strong> <em>(first launch: right-click &rarr; <strong>Open</strong> if macOS asks)</em>.</li>
+              <li>Click <strong>Open Mac App</strong> (Safari: <code>File &rarr; Add to Dock</code>, or Brave/Chrome: <strong>Install app</strong>).</li>
+              <li>Want Antigravity / Coding Agents? Run <code>npx -y github:Opbagya/OpenImageEditor open</code>.</li>
             </ol>
             <div class="hash-box" data-hash="mac">SHA-256: generating...</div>
             <div class="os-actions">
-              <a class="btn small solid" href="./downloads/OpenImageEditor-mac-arm64.dmg" download>Download Mac .dmg</a>
-              <a class="btn small" href="https://github.com/Opbagya/OpenImageEditor/releases/latest" data-gh-releases target="_blank" rel="noopener noreferrer">GitHub Release</a>
+              <a class="btn small solid" href="./studio/?install=1">Open Mac App</a>
+              <a class="btn small" href="./downloads/OpenImageEditor-mac-arm64.zip" download>Portable .zip</a>
             </div>
           </article>
 
@@ -348,8 +348,8 @@
               <path d="m9 12 2 2 4-4" />
             </svg>
             <div>
-              <strong>Verified safe downloads</strong>
-              <span>Every Mac .dmg and zip bundle is built in the open from MIT-licensed source code on GitHub, served over HTTPS, and matched to a public SHA-256 fingerprint. No hidden trackers or adware.</span>
+              <strong>Verified safe &amp; transparent</strong>
+              <span>Every bundle is built in the open from MIT-licensed source code on GitHub, served over HTTPS, and matched to a public SHA-256 fingerprint. Or install directly in your browser with zero downloads.</span>
             </div>
           </div>
           <a class="btn small" href="./downloads/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">View SHA256SUMS.txt</a>
@@ -369,7 +369,7 @@
           <div class="step-card">
             <div class="step-num">STEP 1</div>
             <h3>Open on your device</h3>
-            <p>Install the Mac <code>.dmg</code> or click <strong>Open Web App</strong> on Windows, iPhone, or Android to save it for offline use.</p>
+            <p>Click <strong>Open Web App</strong> on Mac, Windows, iPhone, or Android to install cleanly, or run the <code>npx</code> command to link Antigravity.</p>
           </div>
           <div class="step-card">
             <div class="step-num">STEP 2</div>

@@ -76,6 +76,7 @@ export function App() {
   });
   const [selectedAttachmentId, setSelectedAttachmentId] = useState<string | null>(null);
   const [selectedRegionId, setSelectedRegionId] = useState<string | null>(null);
+  const [selectedTextId, setSelectedTextId] = useState<string | null>(null);
 
   const [prompt, setPrompt] = useState('');
   const [stylePreset, setStylePreset] = useState('None');
@@ -250,6 +251,7 @@ export function App() {
         setProject(nextState);
         setSelectedAttachmentId(createdId);
         setSelectedRegionId(null);
+        setSelectedTextId(null);
         setActiveTool('select');
         showToast(`Attached ${assignedTag} — drag on canvas to position, then describe edit`);
       }
@@ -298,6 +300,20 @@ export function App() {
         e.preventDefault();
         if (e.shiftKey) handleRedo();
         else handleUndo();
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (selectedTextId) {
+          e.preventDefault();
+          setProject((p) => ({ ...p, textLayers: p.textLayers.filter((t) => t.id !== selectedTextId) }));
+          setSelectedTextId(null);
+        } else if (selectedAttachmentId) {
+          e.preventDefault();
+          setProject((p) => ({ ...p, attachments: p.attachments.filter((a) => a.id !== selectedAttachmentId) }));
+          setSelectedAttachmentId(null);
+        } else if (selectedRegionId) {
+          e.preventDefault();
+          setProject((p) => ({ ...p, regions: p.regions.filter((r) => r.id !== selectedRegionId) }));
+          setSelectedRegionId(null);
+        }
       } else if (e.key.toLowerCase() === 'v') setActiveTool('select');
       else if (e.key.toLowerCase() === 'p') setActiveTool('pencil');
       else if (e.key.toLowerCase() === 'o') setActiveTool('circle');
@@ -512,6 +528,7 @@ export function App() {
           setVariants([]);
           setSelectedAttachmentId(null);
           setSelectedRegionId(null);
+          setSelectedTextId(null);
         }}
         canUndo={project.historyIndex > 0}
         canRedo={project.historyIndex < project.history.length - 1}
@@ -602,13 +619,30 @@ export function App() {
               setSelectedRegionId(null);
             }}
             textLayers={project.textLayers}
-            onAddTextLayer={(t) => setProject((p) => ({ ...p, textLayers: [...p.textLayers, t] }))}
+            selectedTextId={selectedTextId}
+            onSelectTextLayer={(id) => {
+              setSelectedTextId(id);
+              if (id) {
+                setSelectedAttachmentId(null);
+                setSelectedRegionId(null);
+              }
+            }}
+            onAddTextLayer={(t) => {
+              setProject((p) => ({ ...p, textLayers: [...p.textLayers, t] }));
+              setSelectedTextId(t.id);
+              setSelectedAttachmentId(null);
+              setSelectedRegionId(null);
+            }}
             onUpdateTextLayer={(id, patch) =>
               setProject((p) => ({
                 ...p,
                 textLayers: p.textLayers.map((t) => (t.id === id ? { ...t, ...patch } : t))
               }))
             }
+            onDeleteTextLayer={(id) => {
+              setProject((p) => ({ ...p, textLayers: p.textLayers.filter((t) => t.id !== id) }));
+              if (selectedTextId === id) setSelectedTextId(null);
+            }}
             svgOverlays={project.svgOverlays}
             onQueueItem={(targetId, targetTag, kind, instruction) => {
               const item: QueuedEdit = { id: `q-${Date.now()}`, targetId, targetTag, kind, instruction };
@@ -655,6 +689,7 @@ export function App() {
             onSelectAttachment={(id) => {
               setSelectedAttachmentId(id);
               setSelectedRegionId(null);
+              setSelectedTextId(null);
             }}
             onToggleAttachmentMode={(id) =>
               setProject((p) => ({
@@ -800,7 +835,9 @@ export function App() {
           <span className="text-xs leading-snug">
             {installPrompt
               ? 'Install OpenImageEditor on your device for 1-click offline launch.'
-              : 'Click the Install app icon in your browser address bar to add OpenImageEditor to your Start Menu & Desktop.'}
+              : /macintosh/i.test(navigator.userAgent) && !/chrome|chromium|edg/i.test(navigator.userAgent)
+                ? 'In Safari on Mac, click File → Add to Dock to keep OpenImageEditor offline with zero warnings.'
+                : 'Click the Install app icon in your browser address bar to add OpenImageEditor to your computer.'}
           </span>
           {installPrompt && (
             <button
