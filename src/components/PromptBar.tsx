@@ -1,0 +1,470 @@
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  ArrowUp,
+  AtSign,
+  ChevronDown,
+  Languages,
+  Palette,
+  Pencil,
+  Plus,
+  X,
+  Eye,
+  Layers
+} from 'lucide-react';
+import type { AttachmentItem, CustomKeyConfig, EditRegion, ProviderInfo, QueuedEdit, ToolMode } from '../types';
+
+interface PromptBarProps {
+  prompt: string;
+  onChangePrompt: (val: string) => void;
+  stylePreset: string;
+  onChangeStylePreset: (val: string) => void;
+  attachments: AttachmentItem[];
+  onSelectAttachment: (id: string) => void;
+  onToggleAttachmentMode: (id: string) => void;
+  onRemoveAttachment: (id: string) => void;
+  regions: EditRegion[];
+  queue: QueuedEdit[];
+  onRemoveQueueItem: (id: string) => void;
+  onAttachClick: () => void;
+  activeTool: ToolMode;
+  onTogglePencil: () => void;
+  onSubmit: () => void;
+  isRunning: boolean;
+  providers: ProviderInfo[];
+  customKey?: CustomKeyConfig;
+  activeProviderId: string;
+  onSelectProvider: (id: string) => void;
+  onOpenSettings: (tab?: 'providers' | 'agents') => void;
+  variants: string[];
+  onPickVariant: (dataUrl: string) => void;
+  hasBaseImage: boolean;
+}
+
+const STYLES = [
+  'None',
+  'Photorealistic',
+  'Studio Product',
+  'Editorial',
+  'Cinematic',
+  'Minimalist Vector',
+  '3D Isometric',
+  'Anime',
+  'Watercolor'
+];
+
+export const PromptBar: React.FC<PromptBarProps> = ({
+  prompt,
+  onChangePrompt,
+  stylePreset,
+  onChangeStylePreset,
+  attachments,
+  onSelectAttachment,
+  onToggleAttachmentMode,
+  onRemoveAttachment,
+  regions,
+  queue,
+  onRemoveQueueItem,
+  onAttachClick,
+  activeTool,
+  onTogglePencil,
+  onSubmit,
+  isRunning,
+  providers,
+  customKey,
+  activeProviderId,
+  onSelectProvider,
+  onOpenSettings,
+  variants,
+  onPickVariant,
+  hasBaseImage
+}) => {
+  const [styleOpen, setStyleOpen] = useState(false);
+  const [providerOpen, setProviderOpen] = useState(false);
+  const [mentionOpen, setMentionOpen] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const close = (e: MouseEvent) => {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) {
+        setStyleOpen(false);
+        setProviderOpen(false);
+        setMentionOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, []);
+
+  const activeProvider = providers.find((p) => p.id === activeProviderId) || providers[0];
+  const activeLabel =
+    activeProviderId === 'custom' && customKey
+      ? customKey.name || customKey.model || 'Your key'
+      : activeProvider?.shortName || 'Gemini';
+
+  const mentionCandidates = [
+    ...attachments.map((a) => ({ tag: a.tag, desc: a.name })),
+    ...regions.map((r, i) => ({ tag: `@selection${i + 1}`, desc: r.label }))
+  ];
+
+  const handleTextChange = (val: string) => {
+    onChangePrompt(val);
+    const cursor = textareaRef.current?.selectionStart ?? val.length;
+    const beforeCursor = val.slice(0, cursor);
+    if (/(^|\s)@[a-zA-Z0-9]*$/.test(beforeCursor) && mentionCandidates.length > 0) {
+      setMentionOpen(true);
+    } else {
+      setMentionOpen(false);
+    }
+  };
+
+  const insertTag = (tag: string) => {
+    const el = textareaRef.current;
+    if (!el) {
+      onChangePrompt(`${prompt} ${tag} `.trimStart());
+      setMentionOpen(false);
+      return;
+    }
+    const cursor = el.selectionStart ?? prompt.length;
+    const before = prompt.slice(0, cursor).replace(/@[a-zA-Z0-9]*$/, '');
+    const after = prompt.slice(cursor);
+    const spacer = before.length > 0 && !before.endsWith(' ') ? ' ' : '';
+    const next = `${before}${spacer}${tag} ${after}`;
+    onChangePrompt(next);
+    setMentionOpen(false);
+    setTimeout(() => el.focus(), 0);
+  };
+
+  const canSend = Boolean(prompt.trim() || queue.length > 0 || attachments.some((a) => a.instruction.trim()) || regions.some((r) => r.instruction.trim()));
+
+  return (
+    <div className="relative z-20 w-full shrink-0 px-3 md:px-6 pb-safe pt-1 flex flex-col items-center">
+      {/* Multi-variant strip when generated */}
+      {variants.length > 1 && (
+        <div className="w-full max-w-3xl mb-2 flex items-center gap-2 overflow-x-auto no-scrollbar px-1">
+          <span className="text-[11px] text-white/55 whitespace-nowrap shrink-0">Variants:</span>
+          {variants.map((v, idx) => (
+            <button
+              key={idx}
+              type="button"
+              onClick={() => onPickVariant(v)}
+              className="shrink-0 rounded-xl overflow-hidden border border-white/15 hover:border-[#7baaf7] transition"
+            >
+              <img src={v} alt={`Variant ${idx + 1}`} className="w-12 h-12 object-cover" />
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Main Google-Pics style dark rounded prompt container */}
+      <div
+        ref={boxRef}
+        className="relative w-full max-w-3xl rounded-[24px] bg-[#1e1f20]/95 border border-white/[0.09] shadow-[0_12px_40px_rgba(0,0,0,0.45)] p-2.5 md:p-3"
+      >
+        {/* Popovers rendered at outer container level so overflow-x-auto never clips them */}
+        {styleOpen && (
+          <div className="absolute left-3 bottom-full mb-2 w-48 rounded-2xl bg-[#242527] border border-white/15 shadow-2xl p-1.5 z-50">
+            <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider text-white/45">Style Preset</div>
+            {STYLES.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => {
+                  onChangeStylePreset(s);
+                  setStyleOpen(false);
+                }}
+                className={`w-full text-left px-3 py-1.5 rounded-xl text-xs ${
+                  stylePreset === s ? 'bg-[#7baaf7]/20 text-[#9dc0fa]' : 'text-white/80 hover:bg-white/[0.08]'
+                }`}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {providerOpen && (
+          <div className="absolute left-3 sm:left-auto sm:right-14 bottom-full mb-2 w-64 rounded-2xl bg-[#242527] border border-white/15 shadow-2xl p-1.5 z-50 max-h-[60dvh] overflow-y-auto">
+            <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider text-white/45">AI Models</div>
+            {providers.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  onSelectProvider(p.id);
+                  setProviderOpen(false);
+                }}
+                className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs ${
+                  p.id === activeProviderId ? 'bg-[#7baaf7]/20 text-[#9dc0fa]' : 'text-white/80 hover:bg-white/[0.08]'
+                }`}
+              >
+                <span className="truncate">{p.shortName}</span>
+                <span className={`w-1.5 h-1.5 rounded-full ${p.configured ? 'bg-emerald-400' : 'bg-white/25'}`} />
+              </button>
+            ))}
+
+            {customKey?.enabled && customKey?.configured && (
+              <button
+                key="custom"
+                type="button"
+                onClick={() => {
+                  onSelectProvider('custom');
+                  setProviderOpen(false);
+                }}
+                className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs ${
+                  activeProviderId === 'custom' ? 'bg-[#7baaf7]/20 text-[#9dc0fa]' : 'text-white/80 hover:bg-white/[0.08]'
+                }`}
+              >
+                <span className="truncate">{customKey.name || customKey.model}</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+              </button>
+            )}
+
+            <div className="my-1.5 border-t border-white/10" />
+            <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider text-white/45">Coding Agents</div>
+            {['Claude Code', 'OpenCode', 'OpenAI Codex CLI', 'Antigravity'].map((ag) => (
+              <button
+                key={ag}
+                type="button"
+                onClick={() => {
+                  setProviderOpen(false);
+                  onOpenSettings('agents');
+                }}
+                className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs text-white/80 hover:bg-white/[0.08]"
+              >
+                <span>{ag}</span>
+                <span className="text-[10px] text-white/45">Connect</span>
+              </button>
+            ))}
+
+            <div className="my-1.5 border-t border-white/10" />
+            <button
+              type="button"
+              onClick={() => {
+                setProviderOpen(false);
+                onOpenSettings('providers');
+              }}
+              className="w-full text-left px-3 py-1.5 rounded-xl text-xs text-[#9dc0fa] hover:bg-white/[0.08]"
+            >
+              Manage Keys &amp; Agents...
+            </button>
+          </div>
+        )}
+        {/* @ Mention Autocomplete Popover */}
+        {mentionOpen && mentionCandidates.length > 0 && (
+          <div className="absolute left-3 bottom-full mb-2 w-64 rounded-2xl bg-[#242527] border border-white/15 shadow-2xl p-1.5 z-40">
+            <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider text-white/45">Reference in prompt</div>
+            {mentionCandidates.map((m) => (
+              <button
+                key={m.tag}
+                type="button"
+                onClick={() => insertTag(m.tag)}
+                className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-left"
+              >
+                <span className="text-xs font-semibold text-[#9dc0fa]">{m.tag}</span>
+                <span className="text-[11px] text-white/55 truncate">{m.desc}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Bottom Attachments & Edit Queue Strip */}
+        {(attachments.length > 0 || queue.length > 0) && (
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2 mb-1.5 border-b border-white/[0.07]">
+            {attachments.map((att) => (
+              <div
+                key={att.id}
+                className="flex items-center gap-1.5 pl-1 pr-1.5 py-1 rounded-xl bg-white/[0.05] border border-white/[0.09] shrink-0"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectAttachment(att.id);
+                    insertTag(att.tag);
+                  }}
+                  className="flex items-center gap-1.5 text-left"
+                  title={`Click to select ${att.tag} on canvas & insert tag`}
+                >
+                  <img src={att.dataUrl} alt={att.tag} className="w-6 h-6 rounded-lg object-cover bg-black/40" />
+                  <span className="text-xs font-semibold text-[#9dc0fa] whitespace-nowrap">{att.tag}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onToggleAttachmentMode(att.id)}
+                  title={att.mode === 'overlay' ? 'Placed on canvas (click for Ref Only)' : 'Reference only (click to place on canvas)'}
+                  className="p-1 rounded-md hover:bg-white/10 text-white/60"
+                >
+                  {att.mode === 'overlay' ? <Layers className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onRemoveAttachment(att.id)}
+                  aria-label={`Remove ${att.tag}`}
+                  className="p-0.5 rounded-full hover:bg-rose-500/20 text-white/50 hover:text-rose-300"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            ))}
+
+            {queue.map((q, idx) => (
+              <div
+                key={q.id}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#7baaf7]/15 border border-[#7baaf7]/30 shrink-0 max-w-[220px]"
+              >
+                <span className="text-[11px] font-semibold text-[#9dc0fa] shrink-0">#{idx + 1}</span>
+                <span className="text-[11px] text-white/90 truncate">
+                  {q.targetTag}: {q.instruction}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onRemoveQueueItem(q.id)}
+                  className="text-white/60 hover:text-rose-300 shrink-0"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Prompt Input */}
+        <textarea
+          ref={textareaRef}
+          rows={1}
+          value={prompt}
+          onChange={(e) => handleTextChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              if (canSend && !isRunning) onSubmit();
+            }
+          }}
+          placeholder={
+            hasBaseImage
+              ? `Edit this image with ${activeLabel} (or type @image1)...`
+              : `Describe an image to generate with ${activeLabel}...`
+          }
+          className="w-full resize-none bg-transparent px-2 py-1 text-sm text-white placeholder:text-white/40 outline-none max-h-28 leading-relaxed"
+        />
+
+        {/* Controls Footer Row inside Prompt Box */}
+        <div className="flex items-center justify-between gap-2 pt-1.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0">
+            {/* + Attach Image */}
+            <button
+              type="button"
+              onClick={onAttachClick}
+              title="Attach image from Finder / Folder (auto-named @image1, @image2...)"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-xs text-white/85 whitespace-nowrap shrink-0 transition"
+            >
+              <Plus className="w-4 h-4" />
+              <span className="hidden sm:inline">Attach</span>
+            </button>
+
+            {/* Quick @ button if attachments exist */}
+            {mentionCandidates.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setMentionOpen((v) => !v)}
+                title="Insert @image tag"
+                className="p-1.5 rounded-full bg-white/[0.05] hover:bg-white/[0.12] text-[#9dc0fa] shrink-0"
+              >
+                <AtSign className="w-3.5 h-3.5" />
+              </button>
+            )}
+
+            {/* Pencil quick toggle */}
+            {hasBaseImage && (
+              <button
+                type="button"
+                onClick={onTogglePencil}
+                title="Circle or draw to show AI where to edit"
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs whitespace-nowrap shrink-0 transition ${
+                  activeTool === 'pencil'
+                    ? 'bg-[#7baaf7]/25 text-[#9dc0fa] border border-[#7baaf7]/40'
+                    : 'bg-white/[0.05] hover:bg-white/[0.11] text-white/80'
+                }`}
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Pencil</span>
+              </button>
+            )}
+
+            {/* Style Picker */}
+            <button
+              type="button"
+              onClick={() => {
+                setStyleOpen((v) => !v);
+                setProviderOpen(false);
+                setMentionOpen(false);
+              }}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs whitespace-nowrap shrink-0 transition ${
+                stylePreset !== 'None'
+                  ? 'bg-[#7baaf7]/20 text-[#9dc0fa] border border-[#7baaf7]/35'
+                  : 'bg-white/[0.05] hover:bg-white/[0.11] text-white/80'
+              }`}
+            >
+              <Palette className="w-3.5 h-3.5" />
+              <span>{stylePreset === 'None' ? 'Style' : stylePreset}</span>
+            </button>
+
+            {/* Quick In-Image Text / Translate preset */}
+            {hasBaseImage && (
+              <button
+                type="button"
+                onClick={() =>
+                  onChangePrompt(
+                    prompt.trim()
+                      ? `${prompt.trim()} Keep original font style and layout.`
+                      : 'Translate/replace the text in this image to English (or specify language) matching the exact font and background.'
+                  )
+                }
+                title="Edit or translate text embedded inside the image"
+                className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/[0.05] hover:bg-white/[0.11] text-xs text-white/75 whitespace-nowrap shrink-0"
+              >
+                <Languages className="w-3.5 h-3.5" />
+                <span>Text Edit</span>
+              </button>
+            )}
+
+            {/* Agent / Provider Switcher (no star icon before name) */}
+            <button
+              type="button"
+              onClick={() => {
+                setProviderOpen((v) => !v);
+                setStyleOpen(false);
+                setMentionOpen(false);
+              }}
+              aria-haspopup="menu"
+              aria-expanded={providerOpen}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.05] hover:bg-white/[0.11] text-xs text-white/85 whitespace-nowrap shrink-0"
+            >
+              <span>{activeLabel}</span>
+              <ChevronDown className="w-3.5 h-3.5 text-white/60" />
+            </button>
+          </div>
+
+          {/* Send / Execute Queue Button */}
+          <button
+            type="button"
+            disabled={!canSend || isRunning}
+            onClick={onSubmit}
+            aria-label="Run edit"
+            className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition ${
+              canSend && !isRunning
+                ? 'bg-[#7baaf7] hover:bg-[#93baf9] text-[#0d1117] shadow-md'
+                : 'bg-white/[0.08] text-white/35 cursor-not-allowed'
+            }`}
+          >
+            {isRunning ? (
+              <span className="w-4 h-4 rounded-full border-2 border-[#0d1117]/30 border-t-[#0d1117] animate-spin" />
+            ) : (
+              <ArrowUp className="w-4 h-4" />
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

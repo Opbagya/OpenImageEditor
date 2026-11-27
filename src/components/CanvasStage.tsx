@@ -1,0 +1,958 @@
+import React, { useRef, useState } from 'react';
+import {
+  Eraser,
+  ImagePlus,
+  Layers,
+  MousePointer2,
+  Pencil,
+  Sparkles,
+  Square,
+  Trash2,
+  Type,
+  Wand2,
+  Check,
+  X
+} from 'lucide-react';
+import type {
+  Adjustments,
+  AttachmentItem,
+  CropRect,
+  EditRegion,
+  Point,
+  SvgOverlayLayer,
+  TextLayer,
+  ToolMode
+} from '../types';
+import { buildCssFilterString, computeBBox, magicSelectRegion } from '../utils/canvasMath';
+
+interface CanvasStageProps {
+  baseImageDataUrl: string | null;
+  previousImageDataUrl: string | null;
+  canvasWidth: number;
+  canvasHeight: number;
+  zoom: number;
+  activeTool: ToolMode;
+  onSelectTool: (t: ToolMode) => void;
+  adjustments: Adjustments;
+  attachments: AttachmentItem[];
+  selectedAttachmentId: string | null;
+  onSelectAttachment: (id: string | null) => void;
+  onUpdateAttachment: (id: string, patch: Partial<AttachmentItem>) => void;
+  onDeleteAttachment: (id: string) => void;
+  onFlattenAttachment: (id: string) => void;
+  regions: EditRegion[];
+  selectedRegionId: string | null;
+  onSelectRegion: (id: string | null) => void;
+  onAddRegion: (region: EditRegion) => void;
+  onUpdateRegion: (id: string, patch: Partial<EditRegion>) => void;
+  onDeleteRegion: (id: string) => void;
+  onClearRegions: () => void;
+  textLayers: TextLayer[];
+  onAddTextLayer: (layer: TextLayer) => void;
+  onUpdateTextLayer: (id: string, patch: Partial<TextLayer>) => void;
+  svgOverlays: SvgOverlayLayer[];
+  onQueueItem: (targetId: string, targetTag: string, kind: 'region' | 'attachment', instruction: string) => void;
+  onRunSingleEdit: (instruction: string, targetTag: string) => void;
+  compareMode: boolean;
+  cropRect: CropRect;
+  onChangeCropRect: (next: CropRect) => void;
+  onApplyCrop: () => void;
+  onCancelCrop: () => void;
+  onUploadBase: () => void;
+  onStartBlank: () => void;
+  onDropFiles: (files: FileList, asBase?: boolean) => void;
+}
+
+const TOOLS: { id: ToolMode; label: string; shortcut: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: 'select', label: 'Select / Move', shortcut: 'V', icon: MousePointer2 },
+  { id: 'pencil', label: 'Pencil Circle / Draw', shortcut: 'P', icon: Pencil },
+  { id: 'rect', label: 'Box Select', shortcut: 'R', icon: Square },
+  { id: 'magic', label: 'Magic Object', shortcut: 'W', icon: Wand2 },
+  { id: 'text', label: 'Add Text', shortcut: 'T', icon: Type }
+];
+
+const CROP_PRESETS: { label: string; ratio: number | null }[] = [
+  { label: 'Free', ratio: null },
+  { label: '1:1', ratio: 1 },
+  { label: '4:5', ratio: 4 / 5 },
+  { label: '16:9', ratio: 16 / 9 },
+  { label: '9:16', ratio: 9 / 16 },
+  { label: '4:3', ratio: 4 / 3 },
+  { label: '3:2', ratio: 3 / 2 }
+];
+
+export const CanvasStage: React.FC<CanvasStageProps> = ({
+  baseImageDataUrl,
+  previousImageDataUrl,
+  canvasWidth,
+  canvasHeight,
+  zoom,
+  activeTool,
+  onSelectTool,
+  adjustments,
+  attachments,
+  selectedAttachmentId,
+  onSelectAttachment,
+  onUpdateAttachment,
+  onDeleteAttachment,
+  onFlattenAttachment,
+  regions,
+  selectedRegionId,
+  onSelectRegion,
+  onAddRegion,
+  onUpdateRegion,
+  onDeleteRegion,
+  onClearRegions,
+  textLayers,
+  onAddTextLayer,
+  onUpdateTextLayer,
+  svgOverlays,
+  onQueueItem,
+  onRunSingleEdit,
+  compareMode,
+  cropRect,
+  onChangeCropRect,
+  onApplyCrop,
+  onCancelCrop,
+  onUploadBase,
+  onStartBlank,
+  onDropFiles
+}) => {
+  const frameRef = useRef<HTMLDivElement>(null);
+  const [drawingPoints, setDrawingPoints] = useState<Point[]>([]);
+  const [isDrawing, setIsDrawing] = useState(false);
+  const [dragState, setDragState] = useState<{
+    kind: 'move-att' | 'resize-att' | 'move-text' | 'move-crop' | 'resize-crop';
+    id: string;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+    origW: number;
+    origH: number;
+  } | null>(null);
+  const [popoverInput, setPopoverInput] = useState('');
+  const [comparePos, setComparePos] = useState(50);
+  const [dragOver, setDragOver] = useState(false);
+
+  const selectedAttachment = attachments.find((a) => a.id === selectedAttachmentId) || null;
+  const selectedRegion = regions.find((r) => r.id === selectedRegionId) || null;
+
+  const toNorm = (clientX: number, clientY: number): Point => {
+    const rect = frameRef.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0 || rect.height === 0) return { x: 0.5, y: 0.5 };
+    return {
+      x: Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)),
+      y: Math.min(1, Math.max(0, (clientY - rect.top) / rect.height))
+    };
+  };
+
+  const handleStagePointerDown = async (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!baseImageDataUrl) return;
+    if ((e.target as HTMLElement).closest('[data-overlay-interactive="true"]')) return;
+
+    const pt = toNorm(e.clientX, e.clientY);
+
+    if (activeTool === 'select') {
+      onSelectAttachment(null);
+      onSelectRegion(null);
+      return;
+    }
+
+    if (activeTool === 'magic') {
+      const { bbox, points } = await magicSelectRegion(baseImageDataUrl, pt.x, pt.y);
+      const id = `reg-${Date.now()}`;
+      onAddRegion({
+        id,
+        tool: 'magic',
+        label: `Object ${regions.length + 1}`,
+        points,
+        bbox,
+        instruction: ''
+      });
+      onSelectRegion(id);
+      onSelectAttachment(null);
+      setPopoverInput('');
+      return;
+    }
+
+    if (activeTool === 'text') {
+      const label = window.prompt('Enter text to place on image:', 'New text');
+      if (label && label.trim()) {
+        onAddTextLayer({
+          id: `txt-${Date.now()}`,
+          text: label.trim(),
+          x: Math.max(0.05, Math.min(0.75, pt.x)),
+          y: Math.max(0.05, Math.min(0.85, pt.y)),
+          fontSize: 44,
+          color: '#ffffff',
+          fontFamily: 'Inter, system-ui, sans-serif',
+          bgColor: 'rgba(0,0,0,0.45)'
+        });
+      }
+      onSelectTool('select');
+      return;
+    }
+
+    if (['pencil', 'rect'].includes(activeTool)) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setIsDrawing(true);
+      setDrawingPoints([pt]);
+      onSelectAttachment(null);
+      onSelectRegion(null);
+    }
+  };
+
+  const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragState && frameRef.current) {
+      const rect = frameRef.current.getBoundingClientRect();
+      const dx = (e.clientX - dragState.startX) / rect.width;
+      const dy = (e.clientY - dragState.startY) / rect.height;
+
+      if (dragState.kind === 'move-att') {
+        onUpdateAttachment(dragState.id, {
+          x: Math.max(-0.1, Math.min(0.95, dragState.origX + dx)),
+          y: Math.max(-0.1, Math.min(0.95, dragState.origY + dy))
+        });
+      } else if (dragState.kind === 'resize-att') {
+        onUpdateAttachment(dragState.id, {
+          w: Math.max(0.08, Math.min(1, dragState.origW + dx)),
+          h: Math.max(0.08, Math.min(1, dragState.origH + dy))
+        });
+      } else if (dragState.kind === 'move-text') {
+        onUpdateTextLayer(dragState.id, {
+          x: Math.max(0.02, Math.min(0.92, dragState.origX + dx)),
+          y: Math.max(0.02, Math.min(0.92, dragState.origY + dy))
+        });
+      } else if (dragState.kind === 'move-crop') {
+        onChangeCropRect({
+          ...cropRect,
+          x: Math.max(0, Math.min(1 - cropRect.w, dragState.origX + dx)),
+          y: Math.max(0, Math.min(1 - cropRect.h, dragState.origY + dy))
+        });
+      } else if (dragState.kind === 'resize-crop') {
+        onChangeCropRect({
+          ...cropRect,
+          w: Math.max(0.12, Math.min(1 - cropRect.x, dragState.origW + dx)),
+          h: Math.max(0.12, Math.min(1 - cropRect.y, dragState.origH + dy))
+        });
+      }
+      return;
+    }
+
+    if (!isDrawing) return;
+    const pt = toNorm(e.clientX, e.clientY);
+    if (activeTool === 'rect') {
+      setDrawingPoints((prev) => (prev.length ? [prev[0], pt] : [pt]));
+    } else {
+      setDrawingPoints((prev) => [...prev, pt]);
+    }
+  };
+
+  const handleStagePointerUp = () => {
+    if (dragState) {
+      setDragState(null);
+      return;
+    }
+    if (!isDrawing) return;
+    setIsDrawing(false);
+
+    if (drawingPoints.length >= 2) {
+      const tool = activeTool as EditRegion['tool'];
+      const bbox = computeBBox(drawingPoints);
+      if (bbox.w > 0.018 && bbox.h > 0.018) {
+        const id = `reg-${Date.now()}`;
+        const label =
+          tool === 'pencil'
+            ? `Circled #${regions.length + 1}`
+            : `Area #${regions.length + 1}`;
+
+        onAddRegion({
+          id,
+          tool,
+          label,
+          points: drawingPoints,
+          bbox,
+          instruction: ''
+        });
+        onSelectRegion(id);
+        setPopoverInput('');
+      }
+    }
+    setDrawingPoints([]);
+  };
+
+  // Determine floating popover target (either selected @imageN or selected drawn region)
+  const activeTarget = selectedAttachment
+    ? {
+        id: selectedAttachment.id,
+        kind: 'attachment' as const,
+        tag: selectedAttachment.tag,
+        placeholder: `Describe changes or how to place ${selectedAttachment.tag}`,
+        currentText: popoverInput || selectedAttachment.instruction || '',
+        anchorX: selectedAttachment.x + selectedAttachment.w / 2,
+        anchorY: Math.min(0.92, selectedAttachment.y + selectedAttachment.h)
+      }
+    : selectedRegion
+      ? {
+          id: selectedRegion.id,
+          kind: 'region' as const,
+          tag: selectedRegion.label,
+          placeholder: `Describe changes for ${selectedRegion.label}`,
+          currentText: popoverInput || selectedRegion.instruction || '',
+          anchorX: selectedRegion.bbox.x + selectedRegion.bbox.w / 2,
+          anchorY: Math.min(0.92, selectedRegion.bbox.y + selectedRegion.bbox.h)
+        }
+      : null;
+
+  const aspectRatio = canvasWidth / Math.max(1, canvasHeight);
+  const filterCss = buildCssFilterString(adjustments);
+
+  const renderRegionShape = (pts: Point[], tool: string, key: string, selected = false) => {
+    const strokeW = selected ? 2.6 : 2;
+    const fill = selected ? 'rgba(123, 170, 247, 0.30)' : 'rgba(123, 170, 247, 0.18)';
+    const stroke = selected ? '#8ab4f8' : 'rgba(123, 170, 247, 0.85)';
+
+    if ((tool === 'rect' || tool === 'magic') && pts.length >= 2) {
+      const box = computeBBox(pts);
+      return (
+        <rect
+          key={key}
+          x={box.x * 1000}
+          y={box.y * 1000}
+          width={box.w * 1000}
+          height={box.h * 1000}
+          rx={12}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={strokeW * 2}
+        />
+      );
+    }
+
+    if (pts.length >= 2) {
+      const d = pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x * 1000} ${p.y * 1000}`).join(' ');
+      return (
+        <path
+          key={key}
+          d={d}
+          fill="none"
+          stroke={stroke}
+          strokeWidth={tool === 'pencil' ? 9 : strokeW * 2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      );
+    }
+    return null;
+  };
+
+  return (
+    <div
+      className={`relative flex-1 min-h-0 w-full flex flex-col items-center justify-center overflow-hidden canvas-grid transition ${
+        dragOver ? 'ring-2 ring-inset ring-[#7baaf7]' : ''
+      }`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragOver(true);
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragOver(false);
+        if (e.dataTransfer.files?.length) {
+          onDropFiles(e.dataTransfer.files, !baseImageDataUrl);
+        }
+      }}
+    >
+      {/* Desktop Floating Left Tool Rail */}
+      {baseImageDataUrl && (
+        <div className="hidden md:flex flex-col gap-1 p-1.5 rounded-2xl bg-[#1e1f20]/95 border border-white/[0.08] shadow-xl absolute left-4 top-1/2 -translate-y-1/2 z-20">
+          {TOOLS.map((t) => {
+            const Icon = t.icon;
+            const active = activeTool === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                title={`${t.label} (${t.shortcut})`}
+                onClick={() => onSelectTool(t.id)}
+                className={`p-2 rounded-xl transition ${
+                  active
+                    ? 'bg-[#7baaf7]/25 text-[#9dc0fa] border border-[#7baaf7]/40'
+                    : 'text-white/70 hover:bg-white/[0.08] hover:text-white'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+              </button>
+            );
+          })}
+
+          {regions.length > 0 && (
+            <>
+              <div className="h-px bg-white/10 my-0.5" />
+              <button
+                type="button"
+                title="Clear all circled / selected annotations"
+                onClick={onClearRegions}
+                className="p-2 rounded-xl text-rose-300/80 hover:bg-rose-500/15"
+              >
+                <Eraser className="w-4 h-4" />
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Crop Aspect Bar */}
+      {baseImageDataUrl && activeTool === 'crop' && (
+        <div className="absolute top-3 z-30 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1e1f20]/95 border border-white/10 shadow-2xl max-w-[95vw] overflow-x-auto no-scrollbar">
+          {CROP_PRESETS.map((p) => (
+            <button
+              key={p.label}
+              type="button"
+              onClick={() => {
+                if (!p.ratio) {
+                  onChangeCropRect({ x: 0.05, y: 0.05, w: 0.9, h: 0.9, preset: p.label });
+                  return;
+                }
+                const targetRatio = p.ratio / aspectRatio;
+                let w = 0.86;
+                let h = w / targetRatio;
+                if (h > 0.86) {
+                  h = 0.86;
+                  w = h * targetRatio;
+                }
+                onChangeCropRect({
+                  x: (1 - w) / 2,
+                  y: (1 - h) / 2,
+                  w,
+                  h,
+                  preset: p.label
+                });
+              }}
+              className={`px-2.5 py-1 rounded-full text-xs whitespace-nowrap ${
+                cropRect.preset === p.label ? 'bg-[#7baaf7] text-[#0d1117] font-semibold' : 'text-white/75 hover:bg-white/10'
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
+          <div className="w-px h-4 bg-white/10 mx-1" />
+          <button
+            type="button"
+            onClick={onApplyCrop}
+            className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-400 text-black text-xs font-semibold whitespace-nowrap"
+          >
+            <Check className="w-3.5 h-3.5" /> Apply
+          </button>
+          <button
+            type="button"
+            onClick={onCancelCrop}
+            className="p-1 rounded-full text-white/70 hover:bg-white/10"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* EMPTY STATE */}
+      {!baseImageDataUrl ? (
+        <div className="px-4 w-full max-w-md text-center">
+          <div className="rounded-3xl bg-[#1e1f20]/90 border border-white/[0.09] p-6 md:p-8 shadow-2xl space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-rose-500/25 via-violet-500/25 to-blue-500/25 border border-white/10 mx-auto flex items-center justify-center">
+              <Sparkles className="w-6 h-6 text-[#9dc0fa]" />
+            </div>
+            <div>
+              <h1 className="text-lg font-semibold text-white">Create or edit any image</h1>
+              <p className="text-xs text-white/60 mt-1 leading-relaxed">
+                Drop PNG, JPEG, WebP, HEIC, PSD, TIFF, SVG, AVIF, GIF, or BMP — or type a prompt below to generate with your own AI key or coding agent.
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={onUploadBase}
+                className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl bg-[#7baaf7] hover:bg-[#93baf9] text-[#0d1117] text-xs font-semibold transition"
+              >
+                <ImagePlus className="w-4 h-4" />
+                <span>Open Image</span>
+              </button>
+              <button
+                type="button"
+                onClick={onStartBlank}
+                className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl bg-white/[0.07] hover:bg-white/[0.12] text-white text-xs font-medium transition"
+              >
+                <Layers className="w-4 h-4" />
+                <span>Blank Canvas</span>
+              </button>
+            </div>
+            <p className="text-[11px] text-white/40">Tip: Press Ctrl/Cmd+V anytime to paste an image from Pinterest or clipboard.</p>
+          </div>
+        </div>
+      ) : (
+        /* ACTIVE IMAGE STAGE */
+        <div className="relative flex-1 w-full h-full flex items-center justify-center p-3 md:p-8 overflow-hidden">
+          <div
+            ref={frameRef}
+            onPointerDown={handleStagePointerDown}
+            onPointerMove={handleStagePointerMove}
+            onPointerUp={handleStagePointerUp}
+            style={{
+              aspectRatio: `${canvasWidth} / ${canvasHeight}`,
+              width: aspectRatio >= 1 ? `min(84vw, calc(62dvh * ${aspectRatio}))` : undefined,
+              height: aspectRatio < 1 ? 'min(62dvh, 80vw)' : undefined,
+              maxWidth: '100%',
+              maxHeight: '100%',
+              transform: `scale(${zoom})`,
+              touchAction: 'none'
+            }}
+            className={`relative select-none shadow-[0_24px_80px_rgba(0,0,0,0.65)] rounded-sm overflow-visible transition-transform duration-100 ${
+              activeTool === 'select' ? 'cursor-default' : 'cursor-crosshair'
+            }`}
+          >
+            {/* Base image */}
+            <img
+              src={baseImageDataUrl}
+              alt="Canvas"
+              draggable={false}
+              style={{ filter: filterCss }}
+              className="w-full h-full object-contain pointer-events-none block rounded-sm bg-black/20"
+            />
+
+            {/* Before / After Compare Overlay */}
+            {compareMode && previousImageDataUrl && (
+              <div className="absolute inset-0 overflow-hidden pointer-events-none" style={{ clipPath: `inset(0 ${100 - comparePos}% 0 0)` }}>
+                <img src={previousImageDataUrl} alt="Before" className="w-full h-full object-contain" />
+                <div className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/70 text-[10px] font-medium text-white">Before</div>
+              </div>
+            )}
+            {compareMode && previousImageDataUrl && (
+              <div
+                data-overlay-interactive="true"
+                className="absolute inset-y-0 z-20 flex items-center"
+                style={{ left: `${comparePos}%` }}
+              >
+                <div className="w-0.5 h-full bg-[#7baaf7]" />
+                <input
+                  type="range"
+                  min={5}
+                  max={95}
+                  value={comparePos}
+                  onChange={(e) => setComparePos(Number(e.target.value))}
+                  aria-label="Compare split"
+                  className="absolute -left-16 w-32 opacity-0 cursor-ew-resize h-full"
+                />
+              </div>
+            )}
+
+            {/* SVG Overlays from Agent / Stickers */}
+            {svgOverlays.map((ov) => (
+              <div
+                key={ov.id}
+                style={{
+                  left: `${ov.x * 100}%`,
+                  top: `${ov.y * 100}%`,
+                  width: `${ov.w * 100}%`,
+                  height: `${ov.h * 100}%`
+                }}
+                className="absolute pointer-events-none"
+                dangerouslySetInnerHTML={{ __html: ov.svg }}
+              />
+            ))}
+
+            {/* Attached @image1, @image2 Overlays on Canvas with Dim Highlight Borders */}
+            {attachments
+              .filter((a) => a.mode === 'overlay')
+              .map((att) => {
+                const isSel = selectedAttachmentId === att.id;
+                return (
+                  <div
+                    key={att.id}
+                    data-overlay-interactive="true"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      onSelectAttachment(att.id);
+                      onSelectRegion(null);
+                      setPopoverInput(att.instruction || '');
+                      setDragState({
+                        kind: 'move-att',
+                        id: att.id,
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        origX: att.x,
+                        origY: att.y,
+                        origW: att.w,
+                        origH: att.h
+                      });
+                    }}
+                    style={{
+                      left: `${att.x * 100}%`,
+                      top: `${att.y * 100}%`,
+                      width: `${att.w * 100}%`,
+                      height: `${att.h * 100}%`,
+                      opacity: att.opacity
+                    }}
+                    className={`absolute group cursor-move rounded-md transition-shadow ${
+                      isSel
+                        ? 'ring-2 ring-[#7baaf7] bg-[#7baaf7]/10 shadow-[0_0_0_4px_rgba(123,170,247,0.18)]'
+                        : 'ring-1 ring-dashed ring-[#7baaf7]/55 bg-[#7baaf7]/[0.05] hover:ring-[#7baaf7]/90'
+                    }`}
+                  >
+                    <img src={att.dataUrl} alt={att.tag} draggable={false} className="w-full h-full object-contain pointer-events-none rounded-sm" />
+                    <span className="absolute -top-5 left-0 px-1.5 py-0.5 rounded-md bg-[#1e1f20]/95 border border-[#7baaf7]/45 text-[10px] font-semibold text-[#9dc0fa] shadow whitespace-nowrap pointer-events-none">
+                      {att.tag} {isSel ? '• drag to position' : ''}
+                    </span>
+
+                    {/* Resize corner handle */}
+                    <div
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        onSelectAttachment(att.id);
+                        setDragState({
+                          kind: 'resize-att',
+                          id: att.id,
+                          startX: e.clientX,
+                          startY: e.clientY,
+                          origX: att.x,
+                          origY: att.y,
+                          origW: att.w,
+                          origH: att.h
+                        });
+                      }}
+                      title="Drag to resize"
+                      className="absolute -bottom-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#7baaf7] border-2 border-[#131314] cursor-nwse-resize shadow"
+                    />
+                  </div>
+                );
+              })}
+
+            {/* Text Layers */}
+            {textLayers.map((t) => (
+              <div
+                key={t.id}
+                data-overlay-interactive="true"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  setDragState({
+                    kind: 'move-text',
+                    id: t.id,
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    origX: t.x,
+                    origY: t.y,
+                    origW: 0,
+                    origH: 0
+                  });
+                }}
+                style={{
+                  left: `${t.x * 100}%`,
+                  top: `${t.y * 100}%`,
+                  color: t.color,
+                  backgroundColor: t.bgColor,
+                  fontSize: `clamp(11px, ${(t.fontSize / 1024) * 45}vw, 28px)`
+                }}
+                className="absolute px-2 py-0.5 rounded font-semibold cursor-move border border-dashed border-white/25 whitespace-nowrap"
+              >
+                {t.text}
+              </div>
+            ))}
+
+            {/* Pencil / Circle / Box / Lasso / Magic / Arrow Region SVG Overlay */}
+            <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none">
+              {regions.map((r) => renderRegionShape(r.points, r.tool, r.id, r.id === selectedRegionId))}
+              {isDrawing && drawingPoints.length >= 2 && renderRegionShape(drawingPoints, activeTool, 'drawing', true)}
+            </svg>
+
+            {/* Clickable hit-boxes for regions so user can tap any drawn circle/box to edit */}
+            {regions.map((r) => (
+              <button
+                key={r.id + '-hit'}
+                type="button"
+                data-overlay-interactive="true"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectRegion(r.id);
+                  onSelectAttachment(null);
+                  setPopoverInput(r.instruction || '');
+                }}
+                style={{
+                  left: `${r.bbox.x * 100}%`,
+                  top: `${r.bbox.y * 100}%`,
+                  width: `${r.bbox.w * 100}%`,
+                  height: `${r.bbox.h * 100}%`
+                }}
+                aria-label={r.label}
+                className="absolute bg-transparent focus:outline-none"
+              />
+            ))}
+
+            {/* Crop Overlay */}
+            {activeTool === 'crop' && (
+              <div className="absolute inset-0 bg-black/55 pointer-events-none">
+                <div
+                  data-overlay-interactive="true"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    setDragState({
+                      kind: 'move-crop',
+                      id: 'crop',
+                      startX: e.clientX,
+                      startY: e.clientY,
+                      origX: cropRect.x,
+                      origY: cropRect.y,
+                      origW: cropRect.w,
+                      origH: cropRect.h
+                    });
+                  }}
+                  style={{
+                    left: `${cropRect.x * 100}%`,
+                    top: `${cropRect.y * 100}%`,
+                    width: `${cropRect.w * 100}%`,
+                    height: `${cropRect.h * 100}%`
+                  }}
+                  className="absolute border-2 border-[#7baaf7] bg-white/[0.04] pointer-events-auto cursor-move"
+                >
+                  <div
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      setDragState({
+                        kind: 'resize-crop',
+                        id: 'crop',
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        origX: cropRect.x,
+                        origY: cropRect.y,
+                        origW: cropRect.w,
+                        origH: cropRect.h
+                      });
+                    }}
+                    className="absolute -bottom-2 -right-2 w-4 h-4 rounded-full bg-[#7baaf7] border-2 border-[#131314] cursor-nwse-resize"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* DESKTOP GOOGLE-PICS FLOATING POPOVER ("Describe changes for ... | Add") */}
+            {activeTarget && (
+              <div
+                data-overlay-interactive="true"
+                style={{
+                  left: `${Math.min(78, Math.max(22, activeTarget.anchorX * 100))}%`,
+                  top: `${Math.min(94, activeTarget.anchorY * 100 + 2)}%`
+                }}
+                className="hidden md:block absolute -translate-x-1/2 z-30 w-[390px] max-w-[92vw]"
+              >
+                {/* Upward triangle pointer */}
+                <div className="w-3 h-3 bg-[#242527] border-l border-t border-white/15 rotate-45 mx-auto -mb-1.5" />
+                <div className="rounded-2xl bg-[#242527]/95 backdrop-blur-xl border border-white/15 shadow-2xl p-2.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2 px-1">
+                    <span className="text-[11px] font-semibold text-[#9dc0fa]">{activeTarget.tag}</span>
+                    <div className="flex items-center gap-1">
+                      {activeTarget.kind === 'attachment' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onFlattenAttachment(activeTarget.id)}
+                            title="Composite directly onto image offline"
+                            className="px-2 py-0.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-[10px] text-white/90"
+                          >
+                            Flatten
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateAttachment(activeTarget.id, {
+                                mode: selectedAttachment?.mode === 'overlay' ? 'reference' : 'overlay'
+                              })
+                            }
+                            className="px-2 py-0.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-[10px] text-white/80"
+                          >
+                            Ref Only
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          activeTarget.kind === 'attachment'
+                            ? onDeleteAttachment(activeTarget.id)
+                            : onDeleteRegion(activeTarget.id)
+                        }
+                        title="Remove"
+                        className="p-1 rounded-full hover:bg-rose-500/20 text-white/60 hover:text-rose-300"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={popoverInput}
+                      onChange={(e) => {
+                        setPopoverInput(e.target.value);
+                        if (activeTarget.kind === 'attachment') {
+                          onUpdateAttachment(activeTarget.id, { instruction: e.target.value });
+                        } else {
+                          onUpdateRegion(activeTarget.id, { instruction: e.target.value });
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && popoverInput.trim()) {
+                          onQueueItem(activeTarget.id, activeTarget.tag, activeTarget.kind, popoverInput.trim());
+                          setPopoverInput('');
+                          onSelectAttachment(null);
+                          onSelectRegion(null);
+                        }
+                      }}
+                      placeholder={activeTarget.placeholder}
+                      className="flex-1 min-w-0 bg-transparent text-xs text-white placeholder:text-white/40 outline-none px-1.5"
+                    />
+                    <button
+                      type="button"
+                      disabled={!popoverInput.trim()}
+                      onClick={() => {
+                        onQueueItem(activeTarget.id, activeTarget.tag, activeTarget.kind, popoverInput.trim());
+                        setPopoverInput('');
+                        onSelectAttachment(null);
+                        onSelectRegion(null);
+                      }}
+                      className="px-3 py-1.5 rounded-full bg-white/[0.12] hover:bg-white/[0.2] disabled:opacity-35 text-xs font-medium text-white shrink-0 transition"
+                    >
+                      Add
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!popoverInput.trim()}
+                      onClick={() => {
+                        onRunSingleEdit(`${activeTarget.tag}: ${popoverInput.trim()}`, activeTarget.tag);
+                        setPopoverInput('');
+                      }}
+                      className="px-3 py-1.5 rounded-full bg-[#7baaf7] hover:bg-[#93baf9] disabled:opacity-35 text-xs font-semibold text-[#0d1117] shrink-0 transition"
+                    >
+                      Go
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* MOBILE INLINE POPOVER BAR (Prevents off-screen distortion on Android / iOS) */}
+      {baseImageDataUrl && activeTarget && (
+        <div
+          data-overlay-interactive="true"
+          className="md:hidden w-full px-3 pb-2 z-30"
+        >
+          <div className="rounded-2xl bg-[#242527] border border-[#7baaf7]/40 p-2.5 shadow-xl space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#9dc0fa] truncate">{activeTarget.tag}</span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {activeTarget.kind === 'attachment' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onFlattenAttachment(activeTarget.id)}
+                      className="px-2 py-1 rounded-full bg-white/10 text-[11px] text-white"
+                    >
+                      Flatten
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateAttachment(activeTarget.id, {
+                          mode: selectedAttachment?.mode === 'overlay' ? 'reference' : 'overlay'
+                        })
+                      }
+                      className="px-2 py-1 rounded-full bg-white/10 text-[11px] text-white"
+                    >
+                      Ref Only
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    activeTarget.kind === 'attachment'
+                      ? onDeleteAttachment(activeTarget.id)
+                      : onDeleteRegion(activeTarget.id)
+                  }
+                  className="p-1 rounded-full text-rose-300"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={popoverInput}
+                onChange={(e) => {
+                  setPopoverInput(e.target.value);
+                  if (activeTarget.kind === 'attachment') {
+                    onUpdateAttachment(activeTarget.id, { instruction: e.target.value });
+                  } else {
+                    onUpdateRegion(activeTarget.id, { instruction: e.target.value });
+                  }
+                }}
+                placeholder={activeTarget.placeholder}
+                className="flex-1 min-w-0 bg-black/30 rounded-xl px-2.5 py-2 text-xs text-white outline-none"
+              />
+              <button
+                type="button"
+                disabled={!popoverInput.trim()}
+                onClick={() => {
+                  onQueueItem(activeTarget.id, activeTarget.tag, activeTarget.kind, popoverInput.trim());
+                  setPopoverInput('');
+                  onSelectAttachment(null);
+                  onSelectRegion(null);
+                }}
+                className="px-3 py-2 rounded-xl bg-white/15 disabled:opacity-40 text-xs font-medium text-white shrink-0"
+              >
+                Add
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Horizontal Tool Rail (cleanly above PromptBar, zero text wrapping) */}
+      {baseImageDataUrl && (
+        <div className="flex md:hidden items-center gap-1.5 w-full px-3 pb-1.5 overflow-x-auto no-scrollbar shrink-0">
+          {TOOLS.map((t) => {
+            const Icon = t.icon;
+            const active = activeTool === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => onSelectTool(t.id)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs whitespace-nowrap shrink-0 border transition ${
+                  active
+                    ? 'bg-[#7baaf7]/20 border-[#7baaf7]/50 text-[#9dc0fa]'
+                    : 'bg-[#1e1f20] border-white/[0.08] text-white/75'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{t.label.split(' ')[0]}</span>
+              </button>
+            );
+          })}
+          {regions.length > 0 && (
+            <button
+              type="button"
+              onClick={onClearRegions}
+              className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs whitespace-nowrap shrink-0 bg-rose-500/15 border border-rose-500/30 text-rose-200"
+            >
+              <Eraser className="w-3.5 h-3.5" /> Clear
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

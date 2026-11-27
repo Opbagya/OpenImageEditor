@@ -1,0 +1,3 @@
+36860adfdfa56ba155edd077c7632d41f2beb929d5c55f877d7a251cc3ecfa02  OpenImageEditor-mac-arm64.zip
+fc78cca8287fc0b8a46858448512ae33597bf2c82ae98e438ff274f7967943ef  OpenImageEditor-win-x64.zip
+9e4d29d473ef5517e24ce95463e828a9bf4ac578304610f9eabd2ab8e10469cb  OpenImageEditor-offline-webapp.zip

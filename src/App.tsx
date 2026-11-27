@@ -1,0 +1,762 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { TopBar } from './components/TopBar';
+import { CanvasStage } from './components/CanvasStage';
+import { PromptBar } from './components/PromptBar';
+import { SettingsModal } from './components/SettingsModal';
+import { ExportModal } from './components/ExportModal';
+import { SidePanels } from './components/SidePanels';
+import type {
+  Adjustments,
+  AttachmentItem,
+  CropRect,
+  HistoryVersion,
+  ProjectState,
+  ProvidersState,
+  QueuedEdit,
+  SvgOverlayLayer,
+  ToolMode
+} from './types';
+import { createBlankCanvasDataUrl, loadImageAnyFormat } from './utils/imageFormats';
+import { flattenCompositeToDataUrl, generateMaskAndAnnotatedImages } from './utils/canvasMath';
+import {
+  activateProvider,
+  checkLocalStudio,
+  fetchProvidersState,
+  loadSavedProject,
+  persistProject,
+  runAiEdit,
+  saveLanPin
+} from './utils/studioClient';
+
+const DEFAULT_ADJUSTMENTS: Adjustments = {
+  brightness: 100,
+  contrast: 100,
+  saturate: 100,
+  warmth: 0,
+  blur: 0,
+  grayscale: 0,
+  sepia: 0
+};
+
+const EMPTY_PROJECT: ProjectState = {
+  id: 'default',
+  name: 'Untitled image',
+  updatedAt: Date.now(),
+  canvasWidth: 1024,
+  canvasHeight: 1024,
+  baseImageDataUrl: null,
+  attachments: [],
+  regions: [],
+  textLayers: [],
+  svgOverlays: [],
+  queue: [],
+  history: [],
+  historyIndex: -1,
+  adjustments: DEFAULT_ADJUSTMENTS
+};
+
+export function App() {
+  const [serverAvailable, setServerAvailable] = useState(false);
+  const [requiresPin, setRequiresPin] = useState(false);
+  const [pinEntry, setPinEntry] = useState('');
+
+  const [project, setProject] = useState<ProjectState>(EMPTY_PROJECT);
+  const [providersState, setProvidersState] = useState<ProvidersState | null>(null);
+
+  const [activeTool, setActiveTool] = useState<ToolMode>('select');
+  const [zoom, setZoom] = useState(1);
+  const [selectedAttachmentId, setSelectedAttachmentId] = useState<string | null>(null);
+  const [selectedRegionId, setSelectedRegionId] = useState<string | null>(null);
+
+  const [prompt, setPrompt] = useState('');
+  const [stylePreset, setStylePreset] = useState('None');
+  const [isRunning, setIsRunning] = useState(false);
+  const [variants, setVariants] = useState<string[]>([]);
+
+  const [adjustOpen, setAdjustOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<'providers' | 'agents'>('providers');
+  const [exportOpen, setExportOpen] = useState(false);
+  const [compareMode, setCompareMode] = useState(false);
+  const [cropRect, setCropRect] = useState<CropRect>({ x: 0.08, y: 0.08, w: 0.84, h: 0.84, preset: 'Free' });
+
+  const [toast, setToast] = useState<{ text: string; kind: 'info' | 'error' } | null>(null);
+
+  const baseFileInputRef = useRef<HTMLInputElement>(null);
+  const attachFileInputRef = useRef<HTMLInputElement>(null);
+  const projectRef = useRef<ProjectState>(project);
+  projectRef.current = project;
+
+  const showToast = useCallback((text: string, kind: 'info' | 'error' = 'info') => {
+    setToast({ text, kind });
+    setTimeout(() => {
+      setToast((curr) => (curr?.text === text ? null : curr));
+    }, 3600);
+  }, []);
+
+  // Boot & detect Local Studio vs Standalone Offline Mode + live WebSocket sync
+  useEffect(() => {
+    let ws: WebSocket | null = null;
+    (async () => {
+      const studio = await checkLocalStudio();
+      setServerAvailable(studio.available);
+      setRequiresPin(Boolean(studio.requiresPin));
+
+      if (!studio.requiresPin) {
+        const [pState, saved] = await Promise.all([
+          fetchProvidersState(studio.available),
+          loadSavedProject(studio.available)
+        ]);
+        setProvidersState(pState);
+        if (saved) setProject({ ...EMPTY_PROJECT, ...saved });
+      }
+
+      if (studio.available && !studio.requiresPin) {
+        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+        ws.onmessage = async (ev) => {
+          try {
+            const msg = JSON.parse(ev.data);
+            if (msg.event === 'project-reload') {
+              const latest = await loadSavedProject(true);
+              if (latest) {
+                setProject({ ...EMPTY_PROJECT, ...latest });
+                showToast(`Updated by agent: ${msg.data?.label || 'New edit'}`);
+              }
+            } else if (msg.event === 'providers-updated') {
+              const pState = await fetchProvidersState(true);
+              setProvidersState(pState);
+            }
+          } catch {
+            // ignore malformed ws message
+          }
+        };
+      }
+    })();
+    return () => ws?.close();
+  }, [showToast]);
+
+  // Persist project changes cleanly
+  useEffect(() => {
+    if (requiresPin) return;
+    const t = setTimeout(() => {
+      persistProject(serverAvailable, project);
+    }, 280);
+    return () => clearTimeout(t);
+  }, [project, serverAvailable, requiresPin]);
+
+  const commitVersion = useCallback((dataUrl: string, width: number, height: number, label: string, provider: string, prev: ProjectState): ProjectState => {
+    const version: HistoryVersion = {
+      id: `v-${Date.now()}`,
+      label,
+      provider,
+      dataUrl,
+      createdAt: Date.now()
+    };
+    const sliced = prev.history.slice(0, prev.historyIndex + 1);
+    const nextHistory = [...sliced, version].slice(-25);
+    return {
+      ...prev,
+      baseImageDataUrl: dataUrl,
+      canvasWidth: width,
+      canvasHeight: height,
+      history: nextHistory,
+      historyIndex: nextHistory.length - 1,
+      adjustments: DEFAULT_ADJUSTMENTS
+    };
+  }, []);
+
+  const handleOpenBaseFiles = async (files: FileList) => {
+    const file = files[0];
+    if (!file) return;
+    try {
+      const decoded = await loadImageAnyFormat(file, serverAvailable);
+      const cleanName = file.name.replace(/\.[^.]+$/, '') || 'Untitled image';
+      setProject((prev) => ({
+        ...commitVersion(decoded.dataUrl, decoded.width, decoded.height, `Opened ${file.name}`, 'local', {
+          ...prev,
+          name: prev.baseImageDataUrl ? prev.name : cleanName,
+          regions: [],
+          attachments: [],
+          queue: [],
+          textLayers: [],
+          svgOverlays: []
+        })
+      }));
+      setZoom(1);
+      showToast(`Loaded ${file.name} (${decoded.width}×${decoded.height})`);
+    } catch (e) {
+      showToast((e as Error).message, 'error');
+    }
+  };
+
+  // Auto-names attached files @image1, @image2, ... and places them onto the canvas with dim highlight border!
+  const handleAttachFiles = async (files: FileList) => {
+    try {
+      const list = Array.from(files);
+      for (const file of list) {
+        const decoded = await loadImageAnyFormat(file, serverAvailable);
+        const snap = projectRef.current;
+
+        if (!snap.baseImageDataUrl) {
+          const nextState = commitVersion(decoded.dataUrl, decoded.width, decoded.height, `Opened ${file.name}`, 'local', {
+            ...snap,
+            name: file.name.replace(/\.[^.]+$/, '') || snap.name
+          });
+          projectRef.current = nextState;
+          setProject(nextState);
+          showToast(`Loaded ${file.name} (${decoded.width}×${decoded.height})`);
+          continue;
+        }
+
+        const existingNums = snap.attachments.map((a) => Number(a.tag.replace('@image', '')) || 0);
+        const nextNum = Math.max(0, ...existingNums, snap.attachments.length) + 1;
+        const assignedTag = `@image${nextNum}`;
+        const createdId = `att-${Date.now()}-${nextNum}`;
+
+        const aspect = decoded.width / Math.max(1, decoded.height);
+        const w = 0.34;
+        const h = Math.min(0.65, Math.max(0.14, (w * (snap.canvasWidth / snap.canvasHeight)) / aspect));
+
+        const item: AttachmentItem = {
+          id: createdId,
+          tag: assignedTag,
+          name: file.name,
+          dataUrl: decoded.dataUrl,
+          naturalWidth: decoded.width,
+          naturalHeight: decoded.height,
+          x: 0.33,
+          y: 0.25,
+          w,
+          h,
+          opacity: 1,
+          mode: 'overlay',
+          instruction: ''
+        };
+
+        const nextState = { ...snap, attachments: [...snap.attachments, item] };
+        projectRef.current = nextState;
+        setProject(nextState);
+        setSelectedAttachmentId(createdId);
+        setSelectedRegionId(null);
+        setActiveTool('select');
+        showToast(`Attached ${assignedTag} — drag on canvas to position, then describe edit`);
+      }
+    } catch (e) {
+      showToast((e as Error).message, 'error');
+    }
+  };
+
+  // Paste from clipboard (Ctrl/Cmd+V)
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.files;
+      if (items && items.length > 0) {
+        e.preventDefault();
+        handleAttachFiles(items);
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  });
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+      } else if (e.key.toLowerCase() === 'v') setActiveTool('select');
+      else if (e.key.toLowerCase() === 'p') setActiveTool('pencil');
+      else if (e.key.toLowerCase() === 'r') setActiveTool('rect');
+      else if (e.key.toLowerCase() === 'w') setActiveTool('magic');
+      else if (e.key.toLowerCase() === 't') setActiveTool('text');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const handleUndo = () => {
+    setProject((prev) => {
+      if (prev.historyIndex <= 0) return prev;
+      const idx = prev.historyIndex - 1;
+      const v = prev.history[idx];
+      return { ...prev, historyIndex: idx, baseImageDataUrl: v.dataUrl };
+    });
+  };
+
+  const handleRedo = () => {
+    setProject((prev) => {
+      if (prev.historyIndex >= prev.history.length - 1) return prev;
+      const idx = prev.historyIndex + 1;
+      const v = prev.history[idx];
+      return { ...prev, historyIndex: idx, baseImageDataUrl: v.dataUrl };
+    });
+  };
+
+  const handleFlattenAttachment = async (attId: string) => {
+    const att = project.attachments.find((a) => a.id === attId);
+    if (!att) return;
+    const flat = await flattenCompositeToDataUrl({
+      baseImageDataUrl: project.baseImageDataUrl,
+      width: project.canvasWidth,
+      height: project.canvasHeight,
+      adjustments: project.adjustments,
+      attachments: [att],
+      textLayers: [],
+      svgOverlays: []
+    });
+    setProject((prev) => ({
+      ...commitVersion(flat.dataUrl, flat.width, flat.height, `Composited ${att.tag}`, 'offline', prev),
+      attachments: prev.attachments.filter((a) => a.id !== attId)
+    }));
+    setSelectedAttachmentId(null);
+    showToast(`Flattened ${att.tag} onto canvas offline!`);
+  };
+
+  const handleExecuteEdit = async (overridePrompt?: string) => {
+    setIsRunning(true);
+    try {
+      const { maskDataUrl, annotatedDataUrl } = await generateMaskAndAnnotatedImages({
+        baseImageDataUrl: project.baseImageDataUrl,
+        width: project.canvasWidth,
+        height: project.canvasHeight,
+        regions: project.regions,
+        attachments: project.attachments
+      });
+
+      const effectiveQueue: QueuedEdit[] = [...project.queue];
+      for (const r of project.regions) {
+        if (r.instruction.trim() && !effectiveQueue.some((q) => q.targetId === r.id)) {
+          effectiveQueue.push({ id: `q-${r.id}`, targetId: r.id, targetTag: r.label, kind: 'region', instruction: r.instruction.trim() });
+        }
+      }
+      for (const a of project.attachments) {
+        if (a.instruction.trim() && !effectiveQueue.some((q) => q.targetId === a.id)) {
+          effectiveQueue.push({ id: `q-${a.id}`, targetId: a.id, targetTag: a.tag, kind: 'attachment', instruction: a.instruction.trim() });
+        }
+      }
+
+      const res = await runAiEdit(serverAvailable, {
+        providerId: providersState?.activeProvider,
+        prompt: overridePrompt ?? prompt,
+        style: stylePreset,
+        baseImageDataUrl: project.baseImageDataUrl,
+        maskDataUrl,
+        annotatedDataUrl,
+        attachments: project.attachments,
+        regions: project.regions,
+        queue: effectiveQueue
+      });
+
+      if (res.svgOverlay) {
+        const nextSvg: SvgOverlayLayer = {
+          id: `svg-${Date.now()}`,
+          label: (overridePrompt || prompt || 'Agent SVG').slice(0, 32),
+          svg: res.svgOverlay,
+          x: 0.15,
+          y: 0.15,
+          w: 0.7,
+          h: 0.7
+        };
+        setProject((prev) => ({ ...prev, svgOverlays: [...prev.svgOverlays, nextSvg] }));
+        showToast('Added vector SVG overlay from Claude Agent!');
+      }
+
+      if (res.images?.length > 0) {
+        setVariants(res.images);
+        const first = res.images[0];
+        const img = new Image();
+        img.onload = () => {
+          setProject((prev) => ({
+            ...commitVersion(
+              first,
+              img.naturalWidth || prev.canvasWidth,
+              img.naturalHeight || prev.canvasHeight,
+              (overridePrompt || prompt || 'AI Edit').slice(0, 42),
+              `${res.provider} (${res.model})`,
+              prev
+            ),
+            regions: [],
+            queue: []
+          }));
+          setPrompt('');
+          setSelectedAttachmentId(null);
+          setSelectedRegionId(null);
+        };
+        img.src = first;
+      } else if (res.textReply) {
+        showToast(res.textReply.slice(0, 140));
+        if (res.refinedPrompt) setPrompt(res.refinedPrompt);
+      }
+    } catch (e) {
+      showToast((e as Error).message, 'error');
+    } finally {
+      setIsRunning(false);
+    }
+  };
+
+  if (requiresPin) {
+    return (
+      <div className="h-[100dvh] w-screen bg-[#131314] flex items-center justify-center p-4">
+        <div className="w-full max-w-sm rounded-3xl bg-[#1e1f20] border border-white/10 p-6 space-y-4 text-center shadow-2xl">
+          <img src="./icon.svg" alt="OpenImageEditor" className="w-10 h-10 rounded-xl mx-auto" />
+          <div>
+            <h1 className="text-base font-semibold text-white">Pair with Desktop Studio</h1>
+            <p className="text-xs text-white/60 mt-1">Enter the 6-digit Pairing PIN shown in your Mac/Windows terminal.</p>
+          </div>
+          <input
+            type="text"
+            inputMode="numeric"
+            placeholder="6-digit PIN"
+            value={pinEntry}
+            onChange={(e) => setPinEntry(e.target.value)}
+            className="w-full text-center tracking-[0.25em] bg-black/40 border border-white/15 rounded-xl py-2.5 text-sm text-white outline-none"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              saveLanPin(pinEntry);
+              window.location.reload();
+            }}
+            className="w-full py-2.5 rounded-xl bg-[#7baaf7] text-[#0d1117] font-semibold text-sm"
+          >
+            Unlock Session
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const activeProviderMeta = providersState?.providers.find((p) => p.id === providersState.activeProvider);
+  const activeHeaderLabel =
+    providersState?.activeProvider === 'custom' && providersState?.customKey
+      ? providersState.customKey.name || providersState.customKey.model || 'Your key'
+      : activeProviderMeta?.shortName || 'Gemini';
+  const activeHeaderConnected =
+    providersState?.activeProvider === 'custom'
+      ? Boolean(providersState?.customKey?.configured && providersState?.customKey?.enabled)
+      : Boolean(activeProviderMeta?.configured);
+  const previousVersion =
+    project.historyIndex > 0 ? project.history[project.historyIndex - 1]?.dataUrl : project.history[0]?.dataUrl || null;
+
+  return (
+    <div className="h-[100dvh] w-screen flex flex-col bg-[#131314] text-[#e3e3e3] overflow-hidden">
+      {/* Hidden File Inputs */}
+      <input
+        ref={baseFileInputRef}
+        type="file"
+        accept="image/*,.psd,.tif,.tiff,.heic,.heif,.svg,.avif,.webp,.bmp,.ico"
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.length) handleOpenBaseFiles(e.target.files);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={attachFileInputRef}
+        type="file"
+        multiple
+        accept="image/*,.psd,.tif,.tiff,.heic,.heif,.svg,.avif,.webp,.bmp,.ico"
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.length) handleAttachFiles(e.target.files);
+          e.target.value = '';
+        }}
+      />
+
+      <TopBar
+        projectName={project.name}
+        onRename={(name) => setProject((p) => ({ ...p, name }))}
+        onNewBlank={() => {
+          const blank = createBlankCanvasDataUrl(1024, 1024);
+          setProject(commitVersion(blank, 1024, 1024, 'Blank Canvas', 'local', { ...EMPTY_PROJECT, name: 'Blank canvas' }));
+        }}
+        onUploadBase={() => baseFileInputRef.current?.click()}
+        onClearCanvas={() => {
+          setProject(EMPTY_PROJECT);
+          setVariants([]);
+          setSelectedAttachmentId(null);
+          setSelectedRegionId(null);
+        }}
+        canUndo={project.historyIndex > 0}
+        canRedo={project.historyIndex < project.history.length - 1}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+        zoom={zoom}
+        onZoomChange={(z) => setZoom(z === 'fit' ? 1 : z)}
+        activeTool={activeTool}
+        onToggleCrop={() => setActiveTool((t) => (t === 'crop' ? 'select' : 'crop'))}
+        compareMode={compareMode}
+        onToggleCompare={() => setCompareMode((v) => !v)}
+        canCompare={project.history.length >= 2}
+        adjustOpen={adjustOpen}
+        onToggleAdjust={() => {
+          setAdjustOpen((v) => !v);
+          setHistoryOpen(false);
+        }}
+        historyOpen={historyOpen}
+        onToggleHistory={() => {
+          setHistoryOpen((v) => !v);
+          setAdjustOpen(false);
+        }}
+        onOpenExport={() => setExportOpen(true)}
+        onOpenSettings={() => {
+          setSettingsTab('providers');
+          setSettingsOpen(true);
+        }}
+        serverAvailable={serverAvailable}
+        activeProviderName={activeHeaderLabel}
+        activeProviderConnected={activeHeaderConnected}
+      />
+
+      <div className="flex-1 min-h-0 flex overflow-hidden relative">
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+          <CanvasStage
+            baseImageDataUrl={project.baseImageDataUrl}
+            previousImageDataUrl={previousVersion}
+            canvasWidth={project.canvasWidth}
+            canvasHeight={project.canvasHeight}
+            zoom={zoom}
+            activeTool={activeTool}
+            onSelectTool={setActiveTool}
+            adjustments={project.adjustments}
+            attachments={project.attachments}
+            selectedAttachmentId={selectedAttachmentId}
+            onSelectAttachment={setSelectedAttachmentId}
+            onUpdateAttachment={(id, patch) =>
+              setProject((p) => ({
+                ...p,
+                attachments: p.attachments.map((a) => (a.id === id ? { ...a, ...patch } : a))
+              }))
+            }
+            onDeleteAttachment={(id) => {
+              setProject((p) => ({ ...p, attachments: p.attachments.filter((a) => a.id !== id) }));
+              setSelectedAttachmentId(null);
+            }}
+            onFlattenAttachment={handleFlattenAttachment}
+            regions={project.regions}
+            selectedRegionId={selectedRegionId}
+            onSelectRegion={setSelectedRegionId}
+            onAddRegion={(r) => setProject((p) => ({ ...p, regions: [...p.regions, r] }))}
+            onUpdateRegion={(id, patch) =>
+              setProject((p) => ({
+                ...p,
+                regions: p.regions.map((r) => (r.id === id ? { ...r, ...patch } : r))
+              }))
+            }
+            onDeleteRegion={(id) => {
+              setProject((p) => ({ ...p, regions: p.regions.filter((r) => r.id !== id) }));
+              setSelectedRegionId(null);
+            }}
+            onClearRegions={() => {
+              setProject((p) => ({ ...p, regions: [] }));
+              setSelectedRegionId(null);
+            }}
+            textLayers={project.textLayers}
+            onAddTextLayer={(t) => setProject((p) => ({ ...p, textLayers: [...p.textLayers, t] }))}
+            onUpdateTextLayer={(id, patch) =>
+              setProject((p) => ({
+                ...p,
+                textLayers: p.textLayers.map((t) => (t.id === id ? { ...t, ...patch } : t))
+              }))
+            }
+            svgOverlays={project.svgOverlays}
+            onQueueItem={(targetId, targetTag, kind, instruction) => {
+              const item: QueuedEdit = { id: `q-${Date.now()}`, targetId, targetTag, kind, instruction };
+              setProject((p) => ({ ...p, queue: [...p.queue.filter((x) => x.targetId !== targetId), item] }));
+              showToast(`Queued edit for ${targetTag}`);
+            }}
+            onRunSingleEdit={(instruction) => handleExecuteEdit(instruction)}
+            compareMode={compareMode}
+            cropRect={cropRect}
+            onChangeCropRect={setCropRect}
+            onApplyCrop={async () => {
+              const flat = await flattenCompositeToDataUrl({
+                baseImageDataUrl: project.baseImageDataUrl,
+                width: project.canvasWidth,
+                height: project.canvasHeight,
+                adjustments: project.adjustments,
+                attachments: [],
+                textLayers: [],
+                svgOverlays: [],
+                cropRect
+              });
+              setProject((prev) => commitVersion(flat.dataUrl, flat.width, flat.height, `Crop (${cropRect.preset})`, 'offline', prev));
+              setActiveTool('select');
+              setCropRect({ x: 0.08, y: 0.08, w: 0.84, h: 0.84, preset: 'Free' });
+            }}
+            onCancelCrop={() => setActiveTool('select')}
+            onUploadBase={() => baseFileInputRef.current?.click()}
+            onStartBlank={() => {
+              const blank = createBlankCanvasDataUrl(1024, 1024);
+              setProject((prev) => commitVersion(blank, 1024, 1024, 'Blank Canvas', 'local', prev));
+            }}
+            onDropFiles={(files, asBase) => {
+              if (asBase) handleOpenBaseFiles(files);
+              else handleAttachFiles(files);
+            }}
+          />
+
+          <PromptBar
+            prompt={prompt}
+            onChangePrompt={setPrompt}
+            stylePreset={stylePreset}
+            onChangeStylePreset={setStylePreset}
+            attachments={project.attachments}
+            onSelectAttachment={(id) => {
+              setSelectedAttachmentId(id);
+              setSelectedRegionId(null);
+            }}
+            onToggleAttachmentMode={(id) =>
+              setProject((p) => ({
+                ...p,
+                attachments: p.attachments.map((a) =>
+                  a.id === id ? { ...a, mode: a.mode === 'overlay' ? 'reference' : 'overlay' } : a
+                )
+              }))
+            }
+            onRemoveAttachment={(id) => {
+              setProject((p) => ({ ...p, attachments: p.attachments.filter((a) => a.id !== id) }));
+              if (selectedAttachmentId === id) setSelectedAttachmentId(null);
+            }}
+            regions={project.regions}
+            queue={project.queue}
+            onRemoveQueueItem={(id) => setProject((p) => ({ ...p, queue: p.queue.filter((q) => q.id !== id) }))}
+            onAttachClick={() => attachFileInputRef.current?.click()}
+            activeTool={activeTool}
+            onTogglePencil={() => setActiveTool((t) => (t === 'pencil' ? 'select' : 'pencil'))}
+            onSubmit={() => handleExecuteEdit()}
+            isRunning={isRunning}
+            providers={providersState?.providers || []}
+            customKey={providersState?.customKey}
+            activeProviderId={providersState?.activeProvider || 'google'}
+            onSelectProvider={async (id) => {
+              const next = await activateProvider(serverAvailable, id);
+              setProvidersState(next);
+            }}
+            onOpenSettings={(tab = 'providers') => {
+              setSettingsTab(tab);
+              setSettingsOpen(true);
+            }}
+            variants={variants}
+            onPickVariant={(url) => {
+              const img = new Image();
+              img.onload = () => {
+                setProject((prev) =>
+                  commitVersion(url, img.naturalWidth || prev.canvasWidth, img.naturalHeight || prev.canvasHeight, 'Picked Variant', 'ai', prev)
+                );
+              };
+              img.src = url;
+            }}
+            hasBaseImage={Boolean(project.baseImageDataUrl)}
+          />
+        </div>
+
+        <SidePanels
+          adjustOpen={adjustOpen}
+          onCloseAdjust={() => setAdjustOpen(false)}
+          adjustments={project.adjustments}
+          onChangeAdjustments={(adj) => setProject((p) => ({ ...p, adjustments: adj }))}
+          onApplyAdjustmentsPermanently={async () => {
+            const flat = await flattenCompositeToDataUrl({
+              baseImageDataUrl: project.baseImageDataUrl,
+              width: project.canvasWidth,
+              height: project.canvasHeight,
+              adjustments: project.adjustments,
+              attachments: project.attachments,
+              textLayers: project.textLayers,
+              svgOverlays: project.svgOverlays
+            });
+            setProject((prev) => ({
+              ...commitVersion(flat.dataUrl, flat.width, flat.height, 'Baked Adjustments', 'offline', prev),
+              attachments: prev.attachments.filter((a) => a.mode === 'reference'),
+              textLayers: [],
+              svgOverlays: []
+            }));
+            setAdjustOpen(false);
+            showToast('Adjustments saved as new version!');
+          }}
+          onTransform={async (op) => {
+            const flat = await flattenCompositeToDataUrl({
+              baseImageDataUrl: project.baseImageDataUrl,
+              width: project.canvasWidth,
+              height: project.canvasHeight,
+              adjustments: project.adjustments,
+              attachments: [],
+              textLayers: [],
+              svgOverlays: [],
+              rotateDeg: op === 'rotate90' ? 90 : 0,
+              flipH: op === 'flipH',
+              flipV: op === 'flipV'
+            });
+            setProject((prev) => commitVersion(flat.dataUrl, flat.width, flat.height, op, 'offline', prev));
+          }}
+          historyOpen={historyOpen}
+          onCloseHistory={() => setHistoryOpen(false)}
+          history={project.history}
+          historyIndex={project.historyIndex}
+          onSelectHistory={(idx) => {
+            const v = project.history[idx];
+            if (!v) return;
+            const img = new Image();
+            img.onload = () => {
+              setProject((p) => ({
+                ...p,
+                historyIndex: idx,
+                baseImageDataUrl: v.dataUrl,
+                canvasWidth: img.naturalWidth || p.canvasWidth,
+                canvasHeight: img.naturalHeight || p.canvasHeight
+              }));
+            };
+            img.src = v.dataUrl;
+          }}
+          textLayers={project.textLayers}
+          onRemoveTextLayer={(id) => setProject((p) => ({ ...p, textLayers: p.textLayers.filter((t) => t.id !== id) }))}
+          svgOverlays={project.svgOverlays}
+          onRemoveSvgOverlay={(id) => setProject((p) => ({ ...p, svgOverlays: p.svgOverlays.filter((s) => s.id !== id) }))}
+        />
+      </div>
+
+      <SettingsModal
+        open={settingsOpen}
+        initialTab={settingsTab}
+        onClose={() => setSettingsOpen(false)}
+        serverAvailable={serverAvailable}
+        providersState={providersState}
+        onProvidersUpdated={setProvidersState}
+      />
+
+      <ExportModal
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        projectName={project.name}
+        baseWidth={project.canvasWidth}
+        baseHeight={project.canvasHeight}
+        renderFlattened={() =>
+          flattenCompositeToDataUrl({
+            baseImageDataUrl: project.baseImageDataUrl,
+            width: project.canvasWidth,
+            height: project.canvasHeight,
+            adjustments: project.adjustments,
+            attachments: project.attachments,
+            textLayers: project.textLayers,
+            svgOverlays: project.svgOverlays
+          })
+        }
+      />
+
+      {/* Non-blocking Toast (standard neutral webapp font colour — never yellow or red) */}
+      {toast && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-40 px-4 py-2.5 rounded-2xl text-xs font-medium shadow-2xl border border-white/15 bg-[#1e1f20]/95 text-[#e3e3e3] backdrop-blur-md max-w-[90vw] sm:max-w-lg text-center leading-relaxed pointer-events-none">
+          {toast.text}
+        </div>
+      )}
+    </div>
+  );
+}
+export default App;

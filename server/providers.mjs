@@ -1,0 +1,315 @@
+import { resolveProviderKey, readVaultRaw, PROVIDER_CATALOG } from './vault.mjs';
+
+function parseDataUrl(dataUrl) {
+  if (!dataUrl || typeof dataUrl !== 'string') return null;
+  const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+  if (!match) return null;
+  return { mimeType: match[1], base64: match[2], buffer: Buffer.from(match[2], 'base64') };
+}
+
+function buildCompositePrompt({ prompt, style, attachments = [], regions = [], queue = [] }) {
+  const sections = [];
+  if (prompt?.trim()) sections.push(`Primary instruction: ${prompt.trim()}`);
+  if (style && style !== 'None') sections.push(`Visual style: ${style}`);
+
+  if (attachments.length > 0) {
+    const attachLines = attachments.map(
+      (a) =>
+        `- ${a.tag} (${a.name}): placed at x=${Math.round(a.x * 100)}%, y=${Math.round(a.y * 100)}%, width=${Math.round(a.w * 100)}%, height=${Math.round(a.h * 100)}%${a.mode === 'reference' ? ' [reference only]' : ' [placed on canvas]'}${a.instruction ? ` — note: "${a.instruction}"` : ''}`
+    );
+    sections.push(`Attached reference/layer images:\n${attachLines.join('\n')}`);
+  }
+
+  if (regions.length > 0) {
+    const regionLines = regions.map(
+      (r, idx) =>
+        `- Selection #${idx + 1} (${r.tool}, label: ${r.label || `Region ${idx + 1}`}): bounds x=${Math.round(r.bbox.x * 100)}%, y=${Math.round(r.bbox.y * 100)}%, w=${Math.round(r.bbox.w * 100)}%, h=${Math.round(r.bbox.h * 100)}%${r.instruction ? ` — requested edit: "${r.instruction}"` : ''}`
+    );
+    sections.push(`Highlighted areas:\n${regionLines.join('\n')}`);
+  }
+
+  if (queue.length > 0) {
+    const qLines = queue.map((q, i) => `${i + 1}. [${q.targetTag || 'Canvas'}] ${q.instruction}`);
+    sections.push(`Queued edits:\n${qLines.join('\n')}`);
+  }
+
+  sections.push('Preserve unedited details, lighting, faces, and natural look outside the requested changes.');
+  return sections.join('\n\n');
+}
+
+async function getConfigFor(providerId) {
+  const meta = PROVIDER_CATALOG.find((p) => p.id === providerId);
+  const raw = await readVaultRaw();
+  const resolved = await resolveProviderKey(providerId);
+  let model = raw.models[providerId] || meta?.defaultModel;
+  if (providerId === 'google' && model?.startsWith('imagen-')) model = 'gemini-3.1-flash-image';
+  if (providerId === 'openai' && model === 'gpt-image-1') model = 'gpt-image-2.6-flare';
+  return {
+    meta,
+    key: resolved.key,
+    source: resolved.source,
+    model,
+    baseUrl: raw.baseUrls[providerId] || '',
+    customKey: raw.customKey
+  };
+}
+
+export async function testProviderConnection(providerId) {
+  const cfg = await getConfigFor(providerId);
+  if (cfg.source === 'locked') return { ok: false, error: 'Vault is locked.' };
+
+  if (providerId === 'custom') {
+    const ck = cfg.customKey;
+    if (!ck?.address || !ck?.model) return { ok: false, error: 'Enter Address and Model first.' };
+    if (!cfg.key) return { ok: false, error: 'Paste your API key first.' };
+    const cleanAddr = ck.address.replace(/\/$/, '');
+    const headers =
+      ck.format === 'anthropic-messages'
+        ? { 'x-api-key': cfg.key, 'anthropic-version': '2023-06-01' }
+        : ck.format === 'google-gemini'
+          ? { 'x-goog-api-key': cfg.key }
+          : { Authorization: `Bearer ${cfg.key}` };
+    const checkUrl = ck.format === 'google-gemini' ? `${cleanAddr}/models` : `${cleanAddr}/models`;
+    const res = await fetch(checkUrl, { headers }).catch(() => null);
+    if (!res || !res.ok) return { ok: false, error: `Could not verify ${cleanAddr} (${res ? res.status : 'unreachable'}).` };
+    return { ok: true, message: `Connected to ${ck.name || ck.model}` };
+  }
+
+  if (!cfg.key) return { ok: false, error: 'Paste an API key first.' };
+
+  if (providerId === 'google') {
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+      headers: { 'x-goog-api-key': cfg.key }
+    });
+    if (!res.ok) return { ok: false, error: `Google did not accept this key (${res.status}).` };
+    return { ok: true, message: `Connected to Google Gemini (${cfg.model})` };
+  }
+
+  if (providerId === 'openai') {
+    const res = await fetch('https://api.openai.com/v1/models', {
+      headers: { Authorization: `Bearer ${cfg.key}` }
+    });
+    if (!res.ok) return { ok: false, error: `OpenAI did not accept this key (${res.status}).` };
+    return { ok: true, message: `Connected to OpenAI (${cfg.model})` };
+  }
+
+  if (providerId === 'anthropic') {
+    const res = await fetch('https://api.anthropic.com/v1/models', {
+      headers: { 'x-api-key': cfg.key, 'anthropic-version': '2023-06-01' }
+    });
+    if (!res.ok) return { ok: false, error: `Anthropic did not accept this key (${res.status}).` };
+    return { ok: true, message: `Connected to Anthropic Claude (${cfg.model})` };
+  }
+
+  return { ok: false, error: 'Unsupported provider' };
+}
+
+async function runGoogleImage({ cfg, fullPrompt, baseImageDataUrl, annotatedDataUrl, maskDataUrl, attachments, baseAddress = 'https://generativelanguage.googleapis.com/v1beta' }) {
+  const parts = [];
+  const baseParsed = parseDataUrl(baseImageDataUrl);
+  const annotatedParsed = parseDataUrl(annotatedDataUrl);
+  const maskParsed = parseDataUrl(maskDataUrl);
+
+  if (baseParsed) {
+    parts.push({ text: 'Base canvas image to edit:' });
+    parts.push({ inlineData: { mimeType: baseParsed.mimeType, data: baseParsed.base64 } });
+  }
+  if (annotatedParsed) {
+    parts.push({ text: 'Highlighted areas to edit:' });
+    parts.push({ inlineData: { mimeType: annotatedParsed.mimeType, data: annotatedParsed.base64 } });
+  }
+  if (maskParsed) {
+    parts.push({ text: 'Binary edit mask (white areas are editable):' });
+    parts.push({ inlineData: { mimeType: maskParsed.mimeType, data: maskParsed.base64 } });
+  }
+  for (const att of attachments || []) {
+    const parsed = parseDataUrl(att.dataUrl);
+    if (parsed) {
+      parts.push({ text: `Reference image ${att.tag} (${att.name}):` });
+      parts.push({ inlineData: { mimeType: parsed.mimeType, data: parsed.base64 } });
+    }
+  }
+  parts.push({ text: fullPrompt });
+
+  const model = cfg.model || 'gemini-3.1-flash-image';
+  const cleanBase = baseAddress.replace(/\/$/, '');
+  const endpoint = `${cleanBase}/models/${encodeURIComponent(model)}:generateContent`;
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts }],
+      generationConfig: { responseModalities: ['IMAGE', 'TEXT'] }
+    })
+  });
+
+  if (!res.ok) throw new Error(`Google Gemini (${res.status}): ${await res.text()}`);
+  const data = await res.json();
+  const images = [];
+  let textReply = '';
+  for (const cand of data?.candidates || []) {
+    for (const part of cand?.content?.parts || []) {
+      if (part.inlineData?.data) images.push(`data:${part.inlineData.mimeType || 'image/png'};base64,${part.inlineData.data}`);
+      else if (part.text) textReply += part.text + '\n';
+    }
+  }
+  return { images, textReply: textReply.trim(), provider: 'google', model };
+}
+
+async function runOpenAIImages({ cfg, fullPrompt, baseImageDataUrl, annotatedDataUrl, attachments, baseAddress = 'https://api.openai.com/v1' }) {
+  const model = cfg.model || 'gpt-image-2.6-flare';
+  const cleanBase = baseAddress.replace(/\/$/, '');
+  const baseParsed = parseDataUrl(baseImageDataUrl);
+
+  if (!baseParsed) {
+    const res = await fetch(`${cleanBase}/images/generations`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${cfg.key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, prompt: fullPrompt, n: 1, size: '1024x1024' })
+    });
+    if (!res.ok) throw new Error(`OpenAI (${res.status}): ${await res.text()}`);
+    const data = await res.json();
+    const images = (data.data || []).map((d) => (d.b64_json ? `data:image/png;base64,${d.b64_json}` : d.url)).filter(Boolean);
+    return { images, textReply: 'Generated with OpenAI.', provider: 'openai', model };
+  }
+
+  const form = new FormData();
+  form.append('model', model);
+  form.append('prompt', fullPrompt);
+  form.append('image[]', new Blob([baseParsed.buffer], { type: baseParsed.mimeType }), 'canvas.png');
+  for (const att of attachments || []) {
+    const p = parseDataUrl(att.dataUrl);
+    if (p) form.append('image[]', new Blob([p.buffer], { type: p.mimeType }), `${att.tag.replace('@', '')}.png`);
+  }
+  const markupParsed = parseDataUrl(annotatedDataUrl);
+  if (markupParsed) {
+    form.append('markup', new Blob([markupParsed.buffer], { type: 'image/png' }), 'markup.png');
+  }
+
+  const res = await fetch(`${cleanBase}/images/edits`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${cfg.key}` },
+    body: form
+  });
+  if (!res.ok) throw new Error(`OpenAI (${res.status}): ${await res.text()}`);
+  const data = await res.json();
+  const images = (data.data || []).map((d) => (d.b64_json ? `data:image/png;base64,${d.b64_json}` : d.url)).filter(Boolean);
+  return { images, textReply: 'Edited with OpenAI.', provider: 'openai', model };
+}
+
+async function runOpenAIResponses({ cfg, fullPrompt, baseImageDataUrl, annotatedDataUrl, attachments, baseAddress = 'https://api.openai.com/v1' }) {
+  const cleanBase = baseAddress.replace(/\/$/, '');
+  const content = [{ type: 'input_text', text: fullPrompt }];
+  for (const url of [baseImageDataUrl, annotatedDataUrl, ...(attachments || []).map((a) => a.dataUrl)]) {
+    if (url) content.push({ type: 'input_image', image_url: url });
+  }
+  const res = await fetch(`${cleanBase}/responses`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${cfg.key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: cfg.model,
+      input: [{ role: 'user', content }],
+      tools: [{ type: 'image_generation' }]
+    })
+  });
+  if (!res.ok) throw new Error(`Responses API (${res.status}): ${await res.text()}`);
+  const data = await res.json();
+  const images = [];
+  let textReply = '';
+  for (const item of data.output || []) {
+    if (item.type === 'image_generation_call' && item.result) {
+      images.push(`data:image/png;base64,${item.result}`);
+    } else if (item.type === 'message') {
+      for (const part of item.content || []) {
+        if (part.text) textReply += part.text + '\n';
+      }
+    }
+  }
+  return { images, textReply: textReply.trim() || 'Completed.', provider: 'custom', model: cfg.model };
+}
+
+async function runAnthropicAgent({ cfg, fullPrompt, baseImageDataUrl, annotatedDataUrl, baseAddress = 'https://api.anthropic.com' }) {
+  const cleanBase = baseAddress.replace(/\/$/, '').replace(/\/v1$/, '');
+  const content = [];
+  const guide = parseDataUrl(annotatedDataUrl) || parseDataUrl(baseImageDataUrl);
+  if (guide) {
+    content.push({ type: 'image', source: { type: 'base64', media_type: guide.mimeType, data: guide.base64 } });
+  }
+  content.push({
+    type: 'text',
+    text:
+      `Analyze this image and request. If vector graphics, icons, badges, or callouts are needed, output valid SVG inside <svg_overlay>...</svg_overlay>.\n` +
+      `Always also provide a refined prompt inside <refined_prompt>...</refined_prompt>.\n\n${fullPrompt}`
+  });
+
+  const res = await fetch(`${cleanBase}/v1/messages`, {
+    method: 'POST',
+    headers: {
+      'x-api-key': cfg.key,
+      'anthropic-version': '2023-06-01',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      model: cfg.model || 'claude-sonnet-4-20250514',
+      max_tokens: 2048,
+      messages: [{ role: 'user', content }]
+    })
+  });
+  if (!res.ok) throw new Error(`Anthropic (${res.status}): ${await res.text()}`);
+  const data = await res.json();
+  const text = (data.content || []).map((c) => c.text || '').join('\n');
+  const svgMatch = text.match(/<svg_overlay>([\s\S]*?)<\/svg_overlay>/i);
+  const refinedMatch = text.match(/<refined_prompt>([\s\S]*?)<\/refined_prompt>/i);
+
+  return {
+    images: [],
+    svgOverlay: svgMatch ? svgMatch[1].trim() : null,
+    refinedPrompt: refinedMatch ? refinedMatch[1].trim() : null,
+    textReply: text.replace(/<svg_overlay>[\s\S]*?<\/svg_overlay>/gi, '').trim(),
+    provider: 'anthropic',
+    model: cfg.model
+  };
+}
+
+export async function runImageEditJob(payload) {
+  const vault = await readVaultRaw();
+  const providerId = payload.providerId || vault.activeProvider || 'google';
+  const cfg = await getConfigFor(providerId);
+
+  if (cfg.source === 'locked') throw new Error('Vault is locked.');
+  if (!cfg.key) throw new Error('Add an API key in Settings to run AI edits.');
+
+  const fullPrompt = buildCompositePrompt(payload);
+
+  if (providerId === 'custom') {
+    const ck = cfg.customKey;
+    if (!ck?.address || !ck?.model) throw new Error('Set up Your own key in Settings first.');
+    const customCfg = { ...cfg, model: ck.model };
+    if (ck.format === 'openai-responses') return runOpenAIResponses({ cfg: customCfg, fullPrompt, ...payload, baseAddress: ck.address });
+    if (ck.format === 'openai-images') return runOpenAIImages({ cfg: customCfg, fullPrompt, ...payload, baseAddress: ck.address });
+    if (ck.format === 'anthropic-messages') return runAnthropicAgent({ cfg: customCfg, fullPrompt, ...payload, baseAddress: ck.address });
+    if (ck.format === 'google-gemini') return runGoogleImage({ cfg: customCfg, fullPrompt, ...payload, baseAddress: ck.address });
+    // openai-chat
+    const cleanBase = ck.address.replace(/\/$/, '');
+    const content = [{ type: 'text', text: fullPrompt }];
+    for (const u of [payload.baseImageDataUrl, payload.annotatedDataUrl, ...(payload.attachments || []).map((a) => a.dataUrl)]) {
+      if (u) content.push({ type: 'image_url', image_url: { url: u } });
+    }
+    const res = await fetch(`${cleanBase}/chat/completions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${cfg.key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: ck.model, messages: [{ role: 'user', content }], modalities: ['image', 'text'] })
+    });
+    if (!res.ok) throw new Error(`Custom service (${res.status}): ${await res.text()}`);
+    const data = await res.json();
+    const msg = data.choices?.[0]?.message || {};
+    const images = (msg.images || []).map((i) => i.image_url?.url || i.url).filter(Boolean);
+    return { images, textReply: typeof msg.content === 'string' ? msg.content : 'Done.', provider: 'custom', model: ck.model };
+  }
+
+  if (providerId === 'google') return runGoogleImage({ cfg, fullPrompt, ...payload });
+  if (providerId === 'openai') return runOpenAIImages({ cfg, fullPrompt, ...payload });
+  if (providerId === 'anthropic') return runAnthropicAgent({ cfg, fullPrompt, ...payload });
+
+  throw new Error(`Unsupported provider: ${providerId}`);
+}

@@ -1,0 +1,682 @@
+import type {
+  AgentBridgeInfo,
+  AttachmentItem,
+  CustomApiFormat,
+  CustomKeyConfig,
+  EditRegion,
+  ProjectState,
+  ProviderInfo,
+  ProvidersState,
+  QueuedEdit
+} from '../types';
+import { dataUrlToPngBlob, toOpenAiAlphaMaskBlob } from './canvasMath';
+
+const BROWSER_VAULT_KEY = 'oie_browser_providers_v1';
+const BROWSER_PROJECT_KEY = 'oie_browser_project_v1';
+const LAN_PIN_KEY = 'oie_lan_pin';
+
+const BROWSER_PROVIDER_CATALOG: Omit<
+  ProviderInfo,
+  'configured' | 'source' | 'envName' | 'last4' | 'selectedModel' | 'baseUrl'
+>[] = [
+  {
+    id: 'google',
+    name: 'Google Gemini',
+    shortName: 'Gemini',
+    badge: 'Image + Edit',
+    description: 'Gemini image generation, object editing, and in-image text translation.',
+    keyUrl: 'https://aistudio.google.com/apikey',
+    keyLabel: 'Get Gemini Key',
+    docsUrl: 'https://ai.google.dev/gemini-api/docs/image-generation',
+    envVars: ['GEMINI_API_KEY'],
+    defaultModel: 'gemini-3.1-flash-image',
+    models: ['gemini-3.1-flash-image', 'gemini-3-pro-image', 'gemini-3.1-flash-lite-image', 'gemini-2.5-flash-image'],
+    capabilities: ['generate', 'edit', 'inpaint', 'text-edit', 'vision']
+  },
+  {
+    id: 'openai',
+    name: 'OpenAI',
+    shortName: 'OpenAI',
+    badge: 'Image + Mask',
+    description: 'GPT Image generation, @image1 blending, and masked edits.',
+    keyUrl: 'https://platform.openai.com/api-keys',
+    keyLabel: 'Get OpenAI Key',
+    docsUrl: 'https://platform.openai.com/docs/guides/image-generation',
+    envVars: ['OPENAI_API_KEY'],
+    defaultModel: 'gpt-image-2.6-flare',
+    models: ['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst', 'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst'],
+    capabilities: ['generate', 'edit', 'inpaint', 'vision']
+  },
+  {
+    id: 'anthropic',
+    name: 'Anthropic Claude',
+    shortName: 'Claude',
+    badge: 'Vision + SVG',
+    description: 'Analyzes circled areas, creates crisp vector SVG overlays, and refines prompts.',
+    keyUrl: 'https://console.anthropic.com/settings/keys',
+    keyLabel: 'Get Claude Key',
+    docsUrl: 'https://docs.anthropic.com/en/docs/build-with-claude/vision',
+    envVars: ['ANTHROPIC_API_KEY'],
+    defaultModel: 'claude-sonnet-4-20250514',
+    models: ['claude-sonnet-4-20250514', 'claude-3-7-sonnet-latest', 'claude-3-5-haiku-latest'],
+    capabilities: ['vision', 'svg', 'plan']
+  }
+];
+
+function headersWithPin(extra: Record<string, string> = {}) {
+  const pin = sessionStorage.getItem(LAN_PIN_KEY) || localStorage.getItem(LAN_PIN_KEY);
+  return pin ? { ...extra, 'X-OIE-Pin': pin } : extra;
+}
+
+export function saveLanPin(pin: string) {
+  localStorage.setItem(LAN_PIN_KEY, pin.trim());
+}
+
+export async function checkLocalStudio(): Promise<{ available: boolean; requiresPin?: boolean; projectDir?: string }> {
+  try {
+    const res = await fetch('/api/health', { headers: headersWithPin(), cache: 'no-store' });
+    if (!res.ok) return { available: false };
+    const data = await res.json();
+    if (!data?.ok) return { available: false };
+    const provCheck = await fetch('/api/providers', { headers: headersWithPin(), cache: 'no-store' });
+    if (provCheck.status === 401) {
+      return { available: true, requiresPin: true, projectDir: data.projectDir };
+    }
+    return { available: true, requiresPin: false, projectDir: data.projectDir };
+  } catch {
+    return { available: false };
+  }
+}
+
+function readBrowserVault() {
+  try {
+    return JSON.parse(localStorage.getItem(BROWSER_VAULT_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function writeBrowserVault(next: unknown) {
+  localStorage.setItem(BROWSER_VAULT_KEY, JSON.stringify(next));
+}
+
+function normalizeModel(id: string, saved: string | undefined, fallback: string) {
+  if (!saved) return fallback;
+  if (id === 'google' && saved.startsWith('imagen-')) return fallback;
+  if (id === 'openai' && saved === 'gpt-image-1') return fallback;
+  return saved;
+}
+
+function getBrowserProvidersState(): ProvidersState {
+  const raw = readBrowserVault();
+  const keys = raw.keys || {};
+  const models = raw.models || {};
+  const ck = raw.customKey || {
+    enabled: false,
+    name: '',
+    format: 'openai-responses',
+    address: 'https://api.openai.com/v1',
+    model: ''
+  };
+  let active = raw.activeProvider || 'google';
+  if (active !== 'custom' && !BROWSER_PROVIDER_CATALOG.some((p) => p.id === active)) {
+    active = 'google';
+  }
+  return {
+    activeProvider: active,
+    vaultLocked: false,
+    passphraseProtected: false,
+    vaultPath: 'This device only',
+    filePermissions: 'device-only',
+    providers: BROWSER_PROVIDER_CATALOG.map((m) => ({
+      ...m,
+      configured: Boolean(keys[m.id]),
+      source: keys[m.id] ? 'browser' : 'none',
+      envName: null,
+      last4: keys[m.id] ? String(keys[m.id]).slice(-4) : null,
+      selectedModel: normalizeModel(m.id, models[m.id], m.defaultModel),
+      baseUrl: ''
+    })),
+    customKey: {
+      enabled: Boolean(ck.enabled),
+      name: ck.name || '',
+      format: (ck.format || 'openai-responses') as CustomApiFormat,
+      address: ck.address || 'https://api.openai.com/v1',
+      model: ck.model || '',
+      configured: Boolean(keys.custom && ck.model && ck.address),
+      last4: keys.custom ? String(keys.custom).slice(-4) : null
+    }
+  };
+}
+
+export async function fetchProvidersState(serverAvailable: boolean): Promise<ProvidersState> {
+  if (!serverAvailable) return getBrowserProvidersState();
+  const res = await fetch('/api/providers', { headers: headersWithPin() });
+  if (!res.ok) throw new Error('Could not load saved keys');
+  return res.json();
+}
+
+export async function saveProvider(
+  serverAvailable: boolean,
+  payload: {
+    providerId: string;
+    apiKey?: string;
+    model?: string;
+    baseUrl?: string;
+    setActive?: boolean;
+    customConfig?: Partial<CustomKeyConfig>;
+  }
+): Promise<ProvidersState> {
+  if (!serverAvailable) {
+    const raw = readBrowserVault();
+    raw.keys = raw.keys || {};
+    raw.models = raw.models || {};
+    if (payload.providerId === 'custom') {
+      const prev = raw.customKey || {
+        enabled: true,
+        name: '',
+        format: 'openai-responses',
+        address: 'https://api.openai.com/v1',
+        model: ''
+      };
+      raw.customKey = { ...prev, ...(payload.customConfig || {}) };
+      if (payload.apiKey !== undefined) {
+        if (payload.apiKey.trim()) raw.keys.custom = payload.apiKey.trim();
+        else delete raw.keys.custom;
+      }
+      if (payload.setActive && raw.customKey.enabled) raw.activeProvider = 'custom';
+      else if (raw.activeProvider === 'custom' && !raw.customKey.enabled) raw.activeProvider = 'google';
+    } else {
+      if (payload.apiKey !== undefined) {
+        if (payload.apiKey.trim()) raw.keys[payload.providerId] = payload.apiKey.trim();
+        else delete raw.keys[payload.providerId];
+      }
+      if (payload.model !== undefined) raw.models[payload.providerId] = payload.model;
+      if (payload.setActive) raw.activeProvider = payload.providerId;
+    }
+    writeBrowserVault(raw);
+    return getBrowserProvidersState();
+  }
+  const res = await fetch('/api/providers/save', {
+    method: 'POST',
+    headers: headersWithPin({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Could not save key');
+  return data;
+}
+
+export async function activateProvider(serverAvailable: boolean, providerId: string): Promise<ProvidersState> {
+  if (!serverAvailable) {
+    const raw = readBrowserVault();
+    raw.activeProvider = providerId;
+    writeBrowserVault(raw);
+    return getBrowserProvidersState();
+  }
+  const res = await fetch('/api/providers/active', {
+    method: 'POST',
+    headers: headersWithPin({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ providerId })
+  });
+  return res.json();
+}
+
+export async function testProvider(
+  serverAvailable: boolean,
+  providerId: string
+): Promise<{ ok: boolean; message?: string; error?: string }> {
+  if (!serverAvailable) {
+    const raw = readBrowserVault();
+    const key = raw.keys?.[providerId];
+
+    if (providerId === 'custom') {
+      const ck = raw.customKey || {};
+      if (!ck.address || !ck.model) return { ok: false, error: 'Enter an Address and Model first.' };
+      if (!key) return { ok: false, error: 'Paste your API key first.' };
+      const cleanAddr = String(ck.address).replace(/\/$/, '');
+      try {
+        const headers: Record<string, string> =
+          ck.format === 'anthropic-messages'
+            ? {
+                'x-api-key': key,
+                'anthropic-version': '2023-06-01',
+                'anthropic-dangerous-direct-browser-access': 'true'
+              }
+            : ck.format === 'google-gemini'
+              ? { 'x-goog-api-key': key }
+              : { Authorization: `Bearer ${key}` };
+        const r = await fetch(`${cleanAddr}/models`, { headers });
+        return r.ok
+          ? { ok: true, message: `Connected to ${ck.name || ck.model}` }
+          : { ok: false, error: `Service returned ${r.status}. Check your key and address.` };
+      } catch {
+        return { ok: false, error: `Could not reach ${cleanAddr}.` };
+      }
+    }
+
+    if (!key) return { ok: false, error: 'Paste an API key first.' };
+    try {
+      if (providerId === 'google') {
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+          headers: { 'x-goog-api-key': key }
+        });
+        return r.ok ? { ok: true, message: 'Google Gemini key verified.' } : { ok: false, error: 'Google did not accept this key.' };
+      }
+      if (providerId === 'openai') {
+        const r = await fetch('https://api.openai.com/v1/models', {
+          headers: { Authorization: `Bearer ${key}` }
+        });
+        return r.ok ? { ok: true, message: 'OpenAI key verified.' } : { ok: false, error: 'OpenAI did not accept this key.' };
+      }
+      if (providerId === 'anthropic') {
+        const r = await fetch('https://api.anthropic.com/v1/models', {
+          headers: {
+            'x-api-key': key,
+            'anthropic-version': '2023-06-01',
+            'anthropic-dangerous-direct-browser-access': 'true'
+          }
+        });
+        return r.ok ? { ok: true, message: 'Claude key verified.' } : { ok: false, error: 'Anthropic did not accept this key.' };
+      }
+      return { ok: true, message: 'Saved on this device.' };
+    } catch {
+      return { ok: false, error: 'Could not reach the provider right now.' };
+    }
+  }
+  const res = await fetch('/api/providers/test', {
+    method: 'POST',
+    headers: headersWithPin({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ providerId })
+  });
+  return res.json();
+}
+
+export async function fetchAgentBridgeInfo(serverAvailable: boolean): Promise<AgentBridgeInfo | null> {
+  if (!serverAvailable) return null;
+  const res = await fetch('/api/agent/info', { headers: headersWithPin() });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function loadSavedProject(serverAvailable: boolean): Promise<ProjectState | null> {
+  if (serverAvailable) {
+    try {
+      const res = await fetch('/api/project', { headers: headersWithPin() });
+      if (res.ok) {
+        const data = await res.json();
+        return data.state;
+      }
+    } catch {
+      // Fallback
+    }
+  }
+  try {
+    const raw = localStorage.getItem(BROWSER_PROJECT_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function persistProject(serverAvailable: boolean, state: ProjectState): Promise<void> {
+  try {
+    localStorage.setItem(BROWSER_PROJECT_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore localStorage quota limits
+  }
+  if (serverAvailable) {
+    await fetch('/api/project', {
+      method: 'POST',
+      headers: headersWithPin({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ state, source: 'ui' })
+    }).catch(() => {});
+  }
+}
+
+function buildCompositePrompt({
+  prompt,
+  style,
+  attachments = [],
+  regions = [],
+  queue = []
+}: {
+  prompt?: string;
+  style?: string;
+  attachments?: AttachmentItem[];
+  regions?: EditRegion[];
+  queue?: QueuedEdit[];
+}) {
+  const sections: string[] = [];
+  if (prompt?.trim()) sections.push(`Primary instruction: ${prompt.trim()}`);
+  if (style && style !== 'None') sections.push(`Visual style: ${style}`);
+
+  if (attachments.length > 0) {
+    const attachLines = attachments.map(
+      (a) =>
+        `- ${a.tag} (${a.name}): placed at x=${Math.round(a.x * 100)}%, y=${Math.round(a.y * 100)}%, width=${Math.round(a.w * 100)}%, height=${Math.round(a.h * 100)}%${a.mode === 'reference' ? ' [reference only]' : ' [placed on canvas]'}${a.instruction ? ` — note: "${a.instruction}"` : ''}`
+    );
+    sections.push(`Attached reference/layer images:\n${attachLines.join('\n')}`);
+  }
+
+  if (regions.length > 0) {
+    const regionLines = regions.map(
+      (r, idx) =>
+        `- Selection #${idx + 1} (${r.tool}, label: ${r.label}): bounds x=${Math.round(r.bbox.x * 100)}%, y=${Math.round(r.bbox.y * 100)}%, w=${Math.round(r.bbox.w * 100)}%, h=${Math.round(r.bbox.h * 100)}%${r.instruction ? ` — requested edit: "${r.instruction}"` : ''}`
+    );
+    sections.push(`Highlighted areas:\n${regionLines.join('\n')}`);
+  }
+
+  if (queue.length > 0) {
+    const qLines = queue.map((q, i) => `${i + 1}. [${q.targetTag || 'Canvas'}] ${q.instruction}`);
+    sections.push(`Queued edits:\n${qLines.join('\n')}`);
+  }
+
+  sections.push('Preserve unedited details, lighting, faces, and natural look outside the requested changes.');
+  return sections.join('\n\n');
+}
+
+function friendlyApiError(providerLabel: string, status: number, bodyText: string): string {
+  try {
+    const parsed = JSON.parse(bodyText);
+    const msg = parsed?.error?.message || parsed?.message || parsed?.error;
+    if (status === 429 && providerLabel === 'Google Gemini') {
+      return 'Google AI Studio free keys have 0 image quota. Enable billing in AI Studio or use OpenAI / Your own key.';
+    }
+    if (status === 429) {
+      return `${providerLabel} quota or billing limit reached on this key.`;
+    }
+    if (typeof msg === 'string' && msg.trim()) {
+      return `${providerLabel}: ${msg.split('\n')[0]}`;
+    }
+  } catch {
+    // Plain text fallback
+  }
+  if (status === 401 || status === 403) {
+    return `${providerLabel} did not accept this API key. Check your key in Settings.`;
+  }
+  return `${providerLabel} could not complete this request (${status}).`;
+}
+
+async function callGoogle({
+  key,
+  model,
+  address = 'https://generativelanguage.googleapis.com/v1beta',
+  fullPrompt,
+  payload
+}: {
+  key: string;
+  model: string;
+  address?: string;
+  fullPrompt: string;
+  payload: Record<string, unknown>;
+}) {
+  const parts: Array<Record<string, unknown>> = [];
+  const addImg = (label: string, url: unknown) => {
+    if (typeof url !== 'string') return;
+    const m = url.match(/^data:([^;]+);base64,(.+)$/);
+    if (m) {
+      parts.push({ text: label });
+      parts.push({ inlineData: { mimeType: m[1], data: m[2] } });
+    }
+  };
+  addImg('Base image:', payload.baseImageDataUrl);
+  addImg('Highlighted guide:', payload.annotatedDataUrl);
+  addImg('Mask:', payload.maskDataUrl);
+  for (const att of (payload.attachments as AttachmentItem[]) || []) {
+    addImg(`Reference ${att.tag}:`, att.dataUrl);
+  }
+  parts.push({ text: fullPrompt });
+
+  const cleanAddr = address.replace(/\/$/, '');
+  const res = await fetch(`${cleanAddr}/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseModalities: ['IMAGE', 'TEXT'] } })
+  });
+  if (!res.ok) throw new Error(friendlyApiError('Google Gemini', res.status, await res.text()));
+  const data = await res.json();
+  const images: string[] = [];
+  let textReply = '';
+  for (const c of data.candidates || []) {
+    for (const p of c.content?.parts || []) {
+      if (p.inlineData?.data) images.push(`data:${p.inlineData.mimeType || 'image/png'};base64,${p.inlineData.data}`);
+      else if (p.text) textReply += p.text + '\n';
+    }
+  }
+  return { images, textReply: textReply.trim(), provider: 'google', model };
+}
+
+async function callOpenAIImages({
+  key,
+  model,
+  address = 'https://api.openai.com/v1',
+  fullPrompt,
+  payload
+}: {
+  key: string;
+  model: string;
+  address?: string;
+  fullPrompt: string;
+  payload: Record<string, unknown>;
+}) {
+  const cleanAddr = address.replace(/\/$/, '');
+  const baseDataUrl = payload.baseImageDataUrl as string | null;
+
+  if (!baseDataUrl) {
+    const res = await fetch(`${cleanAddr}/images/generations`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, prompt: fullPrompt, n: 1, size: '1024x1024' })
+    });
+    if (!res.ok) throw new Error(friendlyApiError('OpenAI', res.status, await res.text()));
+    const data = await res.json();
+    const images = (data.data || [])
+      .map((d: { b64_json?: string; url?: string }) => (d.b64_json ? `data:image/png;base64,${d.b64_json}` : d.url))
+      .filter(Boolean) as string[];
+    return { images, textReply: 'Generated with OpenAI.', provider: 'openai', model };
+  }
+
+  const form = new FormData();
+  form.append('model', model);
+  form.append('prompt', fullPrompt);
+  form.append('image[]', await dataUrlToPngBlob(baseDataUrl), 'canvas.png');
+  for (const att of (payload.attachments as AttachmentItem[]) || []) {
+    form.append('image[]', await dataUrlToPngBlob(att.dataUrl), `${att.tag.replace('@', '')}.png`);
+  }
+  if (typeof payload.maskDataUrl === 'string' && payload.maskDataUrl) {
+    form.append('mask', await toOpenAiAlphaMaskBlob(payload.maskDataUrl), 'mask.png');
+  } else if (typeof payload.annotatedDataUrl === 'string' && payload.annotatedDataUrl) {
+    form.append('markup', await dataUrlToPngBlob(payload.annotatedDataUrl), 'markup.png');
+  }
+
+  const res = await fetch(`${cleanAddr}/images/edits`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${key}` },
+    body: form
+  });
+  if (!res.ok) throw new Error(friendlyApiError('OpenAI', res.status, await res.text()));
+  const data = await res.json();
+  const images = (data.data || [])
+    .map((d: { b64_json?: string; url?: string }) => (d.b64_json ? `data:image/png;base64,${d.b64_json}` : d.url))
+    .filter(Boolean) as string[];
+  return { images, textReply: 'Edited with OpenAI.', provider: 'openai', model };
+}
+
+async function callOpenAIResponses({
+  key,
+  model,
+  address = 'https://api.openai.com/v1',
+  fullPrompt,
+  payload
+}: {
+  key: string;
+  model: string;
+  address?: string;
+  fullPrompt: string;
+  payload: Record<string, unknown>;
+}) {
+  const cleanAddr = address.replace(/\/$/, '');
+  const content: Array<Record<string, unknown>> = [{ type: 'input_text', text: fullPrompt }];
+  for (const url of [payload.baseImageDataUrl, payload.annotatedDataUrl, ...((payload.attachments as AttachmentItem[]) || []).map((a) => a.dataUrl)]) {
+    if (typeof url === 'string' && url) {
+      content.push({ type: 'input_image', image_url: url });
+    }
+  }
+  const res = await fetch(`${cleanAddr}/responses`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model,
+      input: [{ role: 'user', content }],
+      tools: [{ type: 'image_generation' }]
+    })
+  });
+  if (!res.ok) throw new Error(friendlyApiError('OpenAI Responses', res.status, await res.text()));
+  const data = await res.json();
+  const images: string[] = [];
+  let textReply = '';
+  for (const item of data.output || []) {
+    if (item.type === 'image_generation_call' && item.result) {
+      images.push(`data:image/png;base64,${item.result}`);
+    } else if (item.type === 'message') {
+      for (const part of item.content || []) {
+        if (part.text) textReply += part.text + '\n';
+      }
+    }
+  }
+  return { images, textReply: textReply.trim() || 'Done.', provider: 'custom', model };
+}
+
+async function callAnthropic({
+  key,
+  model,
+  address = 'https://api.anthropic.com',
+  fullPrompt,
+  payload
+}: {
+  key: string;
+  model: string;
+  address?: string;
+  fullPrompt: string;
+  payload: Record<string, unknown>;
+}) {
+  const cleanAddr = address.replace(/\/$/, '').replace(/\/v1$/, '');
+  const content: Array<Record<string, unknown>> = [];
+  const guide = (payload.annotatedDataUrl || payload.baseImageDataUrl) as string | null;
+  if (guide) {
+    const m = guide.match(/^data:([^;]+);base64,(.+)$/);
+    if (m) content.push({ type: 'image', source: { type: 'base64', media_type: m[1], data: m[2] } });
+  }
+  content.push({
+    type: 'text',
+    text:
+      `Analyze this image and request. If vector graphics, icons, badges, or callouts are needed, wrap valid SVG inside <svg_overlay>...</svg_overlay>.\n` +
+      `Also provide a clear prompt inside <refined_prompt>...</refined_prompt>.\n\n${fullPrompt}`
+  });
+  const res = await fetch(`${cleanAddr}/v1/messages`, {
+    method: 'POST',
+    headers: {
+      'x-api-key': key,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ model, max_tokens: 2048, messages: [{ role: 'user', content }] })
+  });
+  if (!res.ok) throw new Error(friendlyApiError('Claude', res.status, await res.text()));
+  const data = await res.json();
+  const text = (data.content || []).map((c: { text?: string }) => c.text || '').join('\n');
+  const svgMatch = text.match(/<svg_overlay>([\s\S]*?)<\/svg_overlay>/i);
+  const refinedMatch = text.match(/<refined_prompt>([\s\S]*?)<\/refined_prompt>/i);
+  return {
+    images: [],
+    svgOverlay: svgMatch ? svgMatch[1].trim() : null,
+    refinedPrompt: refinedMatch ? refinedMatch[1].trim() : null,
+    textReply: text.replace(/<svg_overlay>[\s\S]*?<\/svg_overlay>/gi, '').trim(),
+    provider: 'anthropic',
+    model
+  };
+}
+
+export async function runAiEdit(
+  serverAvailable: boolean,
+  payload: Record<string, unknown>
+): Promise<{
+  images: string[];
+  textReply?: string;
+  svgOverlay?: string | null;
+  refinedPrompt?: string | null;
+  provider: string;
+  model: string;
+}> {
+  if (serverAvailable) {
+    const res = await fetch('/api/edit', {
+      method: 'POST',
+      headers: headersWithPin({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Could not complete this edit');
+    return data;
+  }
+
+  const raw = readBrowserVault();
+  const providerId = String(payload.providerId || raw.activeProvider || 'google');
+  const key = raw.keys?.[providerId];
+
+  if (!key) {
+    throw new Error('Add an API key in Settings to run AI edits, or use the offline tools in the toolbar.');
+  }
+
+  const fullPrompt = buildCompositePrompt({
+    prompt: payload.prompt as string,
+    style: payload.style as string,
+    attachments: payload.attachments as AttachmentItem[],
+    regions: payload.regions as EditRegion[],
+    queue: payload.queue as QueuedEdit[]
+  });
+
+  if (providerId === 'custom') {
+    const ck = raw.customKey || {};
+    if (!ck.address || !ck.model) throw new Error('Set up Your own key in Settings first.');
+    if (ck.format === 'openai-responses') return callOpenAIResponses({ key, model: ck.model, address: ck.address, fullPrompt, payload });
+    if (ck.format === 'openai-images') return callOpenAIImages({ key, model: ck.model, address: ck.address, fullPrompt, payload });
+    if (ck.format === 'anthropic-messages') return callAnthropic({ key, model: ck.model, address: ck.address, fullPrompt, payload });
+    if (ck.format === 'google-gemini') return callGoogle({ key, model: ck.model, address: ck.address, fullPrompt, payload });
+
+    // openai-chat
+    const cleanAddr = String(ck.address).replace(/\/$/, '');
+    const content: Array<Record<string, unknown>> = [{ type: 'text', text: fullPrompt }];
+    for (const u of [payload.baseImageDataUrl, payload.annotatedDataUrl, ...((payload.attachments as AttachmentItem[]) || []).map((a) => a.dataUrl)]) {
+      if (typeof u === 'string' && u) content.push({ type: 'image_url', image_url: { url: u } });
+    }
+    const res = await fetch(`${cleanAddr}/chat/completions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: ck.model, messages: [{ role: 'user', content }], modalities: ['image', 'text'] })
+    });
+    if (!res.ok) throw new Error(friendlyApiError(ck.name || ck.model, res.status, await res.text()));
+    const data = await res.json();
+    const msg = data.choices?.[0]?.message || {};
+    const images = (msg.images || []).map((i: { image_url?: { url?: string }; url?: string }) => i.image_url?.url || i.url).filter(Boolean);
+    return { images, textReply: typeof msg.content === 'string' ? msg.content : 'Done.', provider: 'custom', model: ck.model };
+  }
+
+  if (providerId === 'google') {
+    const model = normalizeModel('google', raw.models?.google, 'gemini-3.1-flash-image');
+    return callGoogle({ key, model, fullPrompt, payload });
+  }
+
+  if (providerId === 'openai') {
+    const model = normalizeModel('openai', raw.models?.openai, 'gpt-image-2.6-flare');
+    return callOpenAIImages({ key, model, fullPrompt, payload });
+  }
+
+  if (providerId === 'anthropic') {
+    const model = raw.models?.anthropic || 'claude-sonnet-4-20250514';
+    return callAnthropic({ key, model, fullPrompt, payload });
+  }
+
+  throw new Error('Choose a valid key in Settings.');
+}

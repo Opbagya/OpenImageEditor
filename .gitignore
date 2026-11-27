@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.wrangler/
+.tmp-pkg/
+.openimageeditor/
+.github/workflows/
+.DS_Store
+*.log

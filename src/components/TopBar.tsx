@@ -1,0 +1,472 @@
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  ChevronDown,
+  Crop,
+  Download,
+  History,
+  Layers,
+  MoreHorizontal,
+  Plus,
+  Redo2,
+  Settings,
+  SlidersHorizontal,
+  SplitSquareHorizontal,
+  Undo2,
+  ZoomIn,
+  ZoomOut,
+  FilePlus2,
+  Trash2,
+  Edit3
+} from 'lucide-react';
+import type { ToolMode } from '../types';
+
+interface TopBarProps {
+  projectName: string;
+  onRename: (name: string) => void;
+  onNewBlank: () => void;
+  onUploadBase: () => void;
+  onClearCanvas: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
+  zoom: number;
+  onZoomChange: (z: number | 'fit') => void;
+  activeTool: ToolMode;
+  onToggleCrop: () => void;
+  compareMode: boolean;
+  onToggleCompare: () => void;
+  canCompare: boolean;
+  adjustOpen: boolean;
+  onToggleAdjust: () => void;
+  historyOpen: boolean;
+  onToggleHistory: () => void;
+  onOpenExport: () => void;
+  onOpenSettings: () => void;
+  serverAvailable?: boolean;
+  activeProviderName: string;
+  activeProviderConnected: boolean;
+}
+
+export const TopBar: React.FC<TopBarProps> = ({
+  projectName,
+  onRename,
+  onNewBlank,
+  onUploadBase,
+  onClearCanvas,
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
+  zoom,
+  onZoomChange,
+  activeTool,
+  onToggleCrop,
+  compareMode,
+  onToggleCompare,
+  canCompare,
+  adjustOpen,
+  onToggleAdjust,
+  historyOpen,
+  onToggleHistory,
+  onOpenExport,
+  onOpenSettings,
+  activeProviderName,
+  activeProviderConnected
+}) => {
+  const [docMenuOpen, setDocMenuOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState(projectName);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setNameDraft(projectName);
+  }, [projectName]);
+
+  useEffect(() => {
+    const close = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setDocMenuOpen(false);
+        setMobileMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, []);
+
+  const commitName = () => {
+    setEditingName(false);
+    const trimmed = nameDraft.trim();
+    if (trimmed) onRename(trimmed);
+    else setNameDraft(projectName);
+  };
+
+  return (
+    <header
+      ref={menuRef}
+      className="relative z-30 w-full shrink-0 border-b border-white/[0.06] bg-[#131314]/95 backdrop-blur-md pt-safe"
+    >
+      {/* DESKTOP TOP BAR (>= 768px) */}
+      <div className="hidden md:flex items-center justify-between h-14 px-4 gap-3">
+        {/* Left: Brand + Document Title */}
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <img src="./icon.svg" alt="OpenImageEditor" className="w-7 h-7 rounded-lg shadow-sm" />
+            <span className="text-[15px] font-medium tracking-tight text-white whitespace-nowrap">
+              OpenImageEditor
+            </span>
+          </div>
+
+          <span className="text-white/20 select-none">/</span>
+
+          <div className="relative min-w-0">
+            {editingName ? (
+              <input
+                autoFocus
+                value={nameDraft}
+                onChange={(e) => setNameDraft(e.target.value)}
+                onBlur={commitName}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') commitName();
+                  if (e.key === 'Escape') {
+                    setNameDraft(projectName);
+                    setEditingName(false);
+                  }
+                }}
+                className="bg-[#28292a] text-sm text-white px-2.5 py-1 rounded-lg border border-[#7baaf7]/50 outline-none w-48"
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setDocMenuOpen((v) => !v)}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-white/[0.06] text-sm text-[#e3e3e3] transition min-w-0"
+              >
+                <span className="truncate max-w-[180px]">{projectName}</span>
+                <ChevronDown className="w-3.5 h-3.5 text-white/60 shrink-0" />
+              </button>
+            )}
+
+            {docMenuOpen && (
+              <div className="absolute left-0 top-full mt-1.5 w-56 rounded-2xl bg-[#1e1f20] border border-white/10 shadow-2xl p-1.5 z-50">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDocMenuOpen(false);
+                    setEditingName(true);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-left rounded-xl hover:bg-white/[0.07] text-[#e3e3e3]"
+                >
+                  <Edit3 className="w-3.5 h-3.5 text-white/70" /> Rename image
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDocMenuOpen(false);
+                    onUploadBase();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-left rounded-xl hover:bg-white/[0.07] text-[#e3e3e3]"
+                >
+                  <Plus className="w-3.5 h-3.5 text-white/70" /> Open image file...
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDocMenuOpen(false);
+                    onNewBlank();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-left rounded-xl hover:bg-white/[0.07] text-[#e3e3e3]"
+                >
+                  <FilePlus2 className="w-3.5 h-3.5 text-white/70" /> New blank canvas
+                </button>
+                <div className="my-1 border-t border-white/[0.08]" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDocMenuOpen(false);
+                    onClearCanvas();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-left rounded-xl hover:bg-rose-500/15 text-rose-300"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Reset project
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Center Floating Pill Toolbar (Google Pics signature pill) */}
+        <div className="flex items-center gap-0.5 bg-[#1e1f20] border border-white/[0.08] rounded-full px-2 py-1 shadow-lg shrink-0">
+          <button
+            type="button"
+            disabled={!canUndo}
+            onClick={onUndo}
+            title="Undo (Ctrl/Cmd+Z)"
+            className="p-1.5 rounded-full text-white/80 hover:bg-white/[0.08] disabled:opacity-30 disabled:pointer-events-none transition"
+          >
+            <Undo2 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            disabled={!canRedo}
+            onClick={onRedo}
+            title="Redo (Ctrl/Cmd+Shift+Z)"
+            className="p-1.5 rounded-full text-white/80 hover:bg-white/[0.08] disabled:opacity-30 disabled:pointer-events-none transition"
+          >
+            <Redo2 className="w-4 h-4" />
+          </button>
+
+          <div className="w-px h-4 bg-white/10 mx-1" />
+
+          <button
+            type="button"
+            onClick={() => onZoomChange(Math.max(0.25, +(zoom - 0.15).toFixed(2)))}
+            title="Zoom out"
+            className="p-1.5 rounded-full text-white/80 hover:bg-white/[0.08] transition"
+          >
+            <ZoomOut className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onZoomChange('fit')}
+            title="Fit to screen"
+            className="px-2 py-1 rounded-full text-xs font-medium text-white/85 hover:bg-white/[0.08] tabular-nums whitespace-nowrap"
+          >
+            {zoom === 1 ? 'Fit' : `${Math.round(zoom * 100)}%`}
+          </button>
+          <button
+            type="button"
+            onClick={() => onZoomChange(Math.min(4, +(zoom + 0.15).toFixed(2)))}
+            title="Zoom in"
+            className="p-1.5 rounded-full text-white/80 hover:bg-white/[0.08] transition"
+          >
+            <ZoomIn className="w-4 h-4" />
+          </button>
+
+          <div className="w-px h-4 bg-white/10 mx-1" />
+
+          <button
+            type="button"
+            onClick={onToggleCrop}
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap transition ${
+              activeTool === 'crop'
+                ? 'bg-[#7baaf7]/20 text-[#9dc0fa] border border-[#7baaf7]/40'
+                : 'text-white/85 hover:bg-white/[0.08]'
+            }`}
+          >
+            <Crop className="w-3.5 h-3.5" />
+            <span>Crop</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleAdjust}
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap transition ${
+              adjustOpen
+                ? 'bg-[#7baaf7]/20 text-[#9dc0fa] border border-[#7baaf7]/40'
+                : 'text-white/85 hover:bg-white/[0.08]'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Adjust</span>
+          </button>
+
+          {canCompare && (
+            <button
+              type="button"
+              onClick={onToggleCompare}
+              title="Before / After Split Compare"
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap transition ${
+                compareMode
+                  ? 'bg-[#7baaf7]/20 text-[#9dc0fa] border border-[#7baaf7]/40'
+                  : 'text-white/85 hover:bg-white/[0.08]'
+              }`}
+            >
+              <SplitSquareHorizontal className="w-3.5 h-3.5" />
+              <span>Compare</span>
+            </button>
+          )}
+        </div>
+
+        {/* Right Actions */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={onUploadBase}
+            title="Open / Replace base image"
+            className="p-2 rounded-full text-white/80 hover:bg-white/[0.08] transition"
+          >
+            <Plus className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenExport}
+            title="Download / Export (PNG, JPEG, WebP, SVG, TIFF, ICO, 2K/4K)"
+            className="p-2 rounded-full text-white/80 hover:bg-white/[0.08] transition"
+          >
+            <Download className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onToggleHistory}
+            title="Version history & layers"
+            className={`p-2 rounded-full transition ${
+              historyOpen ? 'bg-white/[0.12] text-white' : 'text-white/80 hover:bg-white/[0.08]'
+            }`}
+          >
+            <Layers className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="flex items-center gap-2 pl-2.5 pr-3 py-1.5 rounded-full bg-[#1e1f20] hover:bg-[#28292a] border border-white/10 text-xs font-medium text-white/90 transition whitespace-nowrap"
+          >
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                activeProviderConnected ? 'bg-[#7baaf7]' : 'bg-white/30'
+              }`}
+            />
+            <span className="hidden xl:inline">{activeProviderName}</span>
+            <Settings className="w-3.5 h-3.5 text-white/75" />
+          </button>
+        </div>
+      </div>
+
+      {/* MOBILE / ANDROID / iOS COMPACT HEADER (< 768px) */}
+      <div className="flex md:hidden items-center justify-between h-12 px-3 gap-2">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <img src="./icon.svg" alt="OpenImageEditor" className="w-6 h-6 rounded-md shrink-0" />
+          <span className="text-sm font-medium text-white truncate min-w-0">{projectName}</span>
+        </div>
+
+        <div className="flex items-center gap-0.5 shrink-0">
+          <button
+            type="button"
+            disabled={!canUndo}
+            onClick={onUndo}
+            aria-label="Undo"
+            className="p-2 rounded-full text-white/85 disabled:opacity-30"
+          >
+            <Undo2 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            disabled={!canRedo}
+            onClick={onRedo}
+            aria-label="Redo"
+            className="p-2 rounded-full text-white/85 disabled:opacity-30"
+          >
+            <Redo2 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenExport}
+            aria-label="Export"
+            className="p-2 rounded-full text-white/85"
+          >
+            <Download className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label="Settings and Agents"
+            className="relative p-2 rounded-full text-white/85"
+          >
+            <Settings className="w-4 h-4" />
+            <span
+              className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ${
+                activeProviderConnected ? 'bg-[#7baaf7]' : 'bg-white/30'
+              }`}
+            />
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            aria-label="More tools"
+            className="p-2 rounded-full text-white/85"
+          >
+            <MoreHorizontal className="w-4 h-4" />
+          </button>
+        </div>
+
+        {mobileMenuOpen && (
+          <div className="absolute right-3 top-12 w-52 rounded-2xl bg-[#1e1f20] border border-white/10 shadow-2xl p-1.5 z-50">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onUploadBase();
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 text-xs text-left rounded-xl hover:bg-white/[0.07]"
+            >
+              <Plus className="w-4 h-4" /> Open image file
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onToggleCrop();
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 text-xs text-left rounded-xl hover:bg-white/[0.07]"
+            >
+              <Crop className="w-4 h-4" /> Crop & Aspect Ratio
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onToggleAdjust();
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 text-xs text-left rounded-xl hover:bg-white/[0.07]"
+            >
+              <SlidersHorizontal className="w-4 h-4" /> Offline Adjustments
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onToggleHistory();
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 text-xs text-left rounded-xl hover:bg-white/[0.07]"
+            >
+              <History className="w-4 h-4" /> History & Layers
+            </button>
+            {canCompare && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onToggleCompare();
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2.5 text-xs text-left rounded-xl hover:bg-white/[0.07]"
+              >
+                <SplitSquareHorizontal className="w-4 h-4" /> Before / After
+              </button>
+            )}
+            <div className="my-1 border-t border-white/10" />
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onNewBlank();
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 text-xs text-left rounded-xl hover:bg-white/[0.07]"
+            >
+              <FilePlus2 className="w-4 h-4" /> New blank canvas
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onClearCanvas();
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 text-xs text-left rounded-xl text-rose-300 hover:bg-rose-500/15"
+            >
+              <Trash2 className="w-4 h-4" /> Reset project
+            </button>
+          </div>
+        )}
+      </div>
+    </header>
+  );
+};

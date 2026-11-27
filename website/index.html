@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <script>
+    try {
+      var t = localStorage.getItem('oie-theme');
+      if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+    } catch (e) {}
+    try {
+      var ua = navigator.userAgent.toLowerCase();
+      var os = 'mac';
+      if (/iphone|ipad|ipod/.test(ua)) os = 'ios';
+      else if (/android/.test(ua)) os = 'android';
+      else if (/win/.test(ua)) os = 'win';
+      document.documentElement.dataset.os = os;
+    } catch (e) {}
+  </script>
+  <title>OpenImageEditor | The open source AI image editor</title>
+  <meta name="description" content="Circle anything to edit it, drop photos right onto your canvas as @image1, and use your own AI keys or coding agent offline on Windows, Mac, iOS, and Android." />
+  <link rel="preload" href="./images/hero-studio.webp" as="image" type="image/webp" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-inner">
+      <a class="brand" href="#top">
+        <img src="./icon.svg" alt="" width="24" height="24" />
+        <span>OpenImageEditor</span>
+      </a>
+
+      <nav class="nav" aria-label="Main">
+        <a href="#features">Features</a>
+        <a href="#screenshots">Screenshots</a>
+        <a href="#downloads">Downloads</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+
+      <div class="top-actions">
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Switch light or dark theme">
+          <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+          </svg>
+          <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+          </svg>
+        </button>
+
+        <a class="btn small hide-mobile" href="https://github.com/Opbagya/OpenImageEditor" data-gh-repo target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.29-1.69-1.29-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.39-5.27 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z" />
+          </svg>
+          <span>GitHub</span>
+        </a>
+
+        <a class="btn small solid" href="./studio/">Open Web App</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="wrap">
+        <div class="hero-head">
+          <h1>Edit any photo with your own AI</h1>
+          <p class="sub">
+            Circle anything to edit it, drop photos right onto your canvas, and run everything offline on your own device with your own API keys or coding agent.
+          </p>
+        </div>
+
+        <div class="hero-actions">
+          <div class="cmd-bar" data-cmd-bar>
+            <button class="cmd-pick" type="button" aria-haspopup="menu" aria-expanded="false">
+              <span data-cmd-label>Run</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+            <code class="cmd-code" data-cmd-text>npx openimageeditor open</code>
+            <button class="cmd-copy" type="button" data-copy-btn aria-label="Copy command">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="12" height="12" rx="2" />
+                <path d="M5 15V5a2 2 0 0 1 2-2h10" />
+              </svg>
+            </button>
+
+            <div class="cmd-menu" role="menu">
+              <button type="button" role="menuitem" data-label="Run" data-cmd="npx openimageeditor open">
+                <strong>Start Studio locally</strong>
+                <small>npx openimageeditor open</small>
+              </button>
+              <button type="button" role="menuitem" data-label="Phone" data-cmd="npx openimageeditor open --lan">
+                <strong>Open with iPhone &amp; Android Wi-Fi PIN</strong>
+                <small>npx openimageeditor open --lan</small>
+              </button>
+              <button type="button" role="menuitem" data-label="Agent" data-cmd="Read .openimageeditor/SKILL.md and edit this image">
+                <strong>Prompt for Claude / OpenCode / Antigravity</strong>
+                <small>Read .openimageeditor/SKILL.md...</small>
+              </button>
+            </div>
+          </div>
+
+          <a class="btn solid" href="#downloads" data-primary-dl>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span data-primary-dl-label>Download</span>
+          </a>
+
+          <a class="btn" href="https://github.com/Opbagya/OpenImageEditor" data-gh-repo target="_blank" rel="noopener noreferrer">
+            <span>View on GitHub</span>
+          </a>
+        </div>
+
+        <figure class="hero-shot" style="margin: 0;">
+          <img src="./images/hero-studio.webp" width="2720" height="1680" fetchpriority="high" decoding="async" alt="OpenImageEditor workspace editing a snowy mountain portrait with a selected sunglasses box and inline prompt popover" />
+        </figure>
+      </div>
+    </section>
+
+    <!-- What is OpenImageEditor? -->
+    <section class="section" id="features">
+      <div class="wrap split-intro">
+        <div>
+          <h2>What is OpenImageEditor?</h2>
+          <p>
+            A free, open-source photo editor inspired by Google Pics and OpenFilm. It runs directly on your computer or phone with no monthly fee and no cloud account.
+          </p>
+          <a class="btn small" href="#downloads">Choose your device &rarr;</a>
+        </div>
+
+        <ol class="plain-list">
+          <li>
+            <b>Circle anything with a pencil</b>
+            <span>Draw a circle, box, or freehand line over any part of a photo and type what you want changed. The rest of the photo stays untouched.</span>
+          </li>
+          <li>
+            <b>Attach photos as @image1, @image2</b>
+            <span>Drop images from Pinterest or your folder straight onto the canvas. Drag them where they belong and type <code>@image1</code> so the AI never gets confused.</span>
+          </li>
+          <li>
+            <b>Bring your own AI keys (BYOK)</b>
+            <span>Paste your own key for Gemini, OpenAI, Claude, or add any custom API endpoint under Your own key.</span>
+          </li>
+          <li>
+            <b>Connect your own coding agent</b>
+            <span>Works with Claude Code, OpenCode, OpenAI Codex, and Antigravity. When your agent updates the image, the editor updates live.</span>
+          </li>
+          <li>
+            <b>Open and save every format</b>
+            <span>Works with PNG, JPEG, WebP, HEIC (iPhone), PSD (Photoshop), TIFF, SVG, AVIF, GIF, BMP, and ICO, with 2K and 4K export.</span>
+          </li>
+          <li>
+            <b>Offline tools always work free</b>
+            <span>Crop, rotate, color adjust, add text, flatten layers, and revert through version history without needing any API key or internet.</span>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- Feature Screenshots -->
+    <section class="section" id="screenshots">
+      <div class="wrap">
+        <div class="sec-head">
+          <h2>See every feature in action</h2>
+          <p>Real screenshots from the app. Click any image to inspect it larger.</p>
+        </div>
+
+        <div class="shots-grid">
+          <article class="shot-card">
+            <div class="shot-media" data-zoom-src="./images/feature-pencil.webp" data-zoom-title="Circle anything with Pencil">
+              <img src="./images/feature-pencil.webp" width="2720" height="1680" decoding="async" alt="Freehand pencil circle drawn around a red scarf with a popup saying Make the scarf deep forest green wool" loading="lazy" />
+            </div>
+            <div class="shot-body">
+              <h3>1. Circle what you want to change</h3>
+              <p>Pick the Pencil, Box, or Magic Object tool. Highlight the exact spot on your photo, type your change, and press Add or Go.</p>
+            </div>
+          </article>
+
+          <article class="shot-card">
+            <div class="shot-media" data-zoom-src="./images/feature-attach.webp" data-zoom-title="Drop and position @image1">
+              <img src="./images/feature-attach.webp" width="2720" height="1680" decoding="async" alt="Headphones image dropped onto the portrait canvas with dashed highlight border, @image1 tag, and bottom attachment bar" loading="lazy" />
+            </div>
+            <div class="shot-body">
+              <h3>2. Drop photos as @image1, @image2</h3>
+              <p>Every attached photo gets an automatic name like <code>@image1</code> and shows up on the canvas with a soft border so you can move, resize, flatten, or mention it.</p>
+            </div>
+          </article>
+
+          <article class="shot-card">
+            <div class="shot-media" data-zoom-src="./images/feature-byok.webp" data-zoom-title="Your Own AI Keys (BYOK)">
+              <img src="./images/feature-byok.webp" width="2720" height="1680" decoding="async" alt="Settings panel showing Google Gemini, OpenAI, and Anthropic Claude API key inputs and direct get-key links" loading="lazy" />
+            </div>
+            <div class="shot-body">
+              <h3>3. Safe API keys with direct links</h3>
+              <p>Click <strong>Get Key</strong> inside Settings for Google Gemini, OpenAI, or Claude, or configure <strong>Your own key</strong> with any custom endpoint.</p>
+            </div>
+          </article>
+
+          <article class="shot-card">
+            <div class="shot-media" data-zoom-src="./images/feature-agents.webp" data-zoom-title="Connect Coding Agents">
+              <img src="./images/feature-agents.webp" width="2720" height="1680" decoding="async" alt="Coding Agents tab with one-click copy commands for Claude Code, OpenCode, OpenAI Codex CLI, and Antigravity" loading="lazy" />
+            </div>
+            <div class="shot-body">
+              <h3>4. Connect Claude, OpenCode, or Antigravity</h3>
+              <p>Copy a single command to link your coding agent. Agents can inspect your circled areas and push edits live without ever seeing your raw API keys.</p>
+            </div>
+          </article>
+
+          <article class="shot-card">
+            <div class="shot-media contain" data-zoom-src="./images/feature-mobile.webp" data-zoom-title="Phone Layout (iOS & Android)">
+              <img src="./images/feature-mobile.webp" width="780" height="1600" decoding="async" alt="OpenImageEditor mobile layout running cleanly on a 390px phone screen with bottom attachment bar and tool strip" loading="lazy" />
+            </div>
+            <div class="shot-body">
+              <h3>5. Built separately for phones and desktops</h3>
+              <p>Phones get a clean touch bar and bottom edit card. Desktops get a full canvas and floating toolbar. Neither view stretches or distorts the other.</p>
+            </div>
+          </article>
+
+          <article class="shot-card">
+            <div class="shot-media" data-zoom-src="./images/hero-studio.webp" data-zoom-title="Multi-edit queue & all formats">
+              <img src="./images/hero-studio.webp" width="2720" height="1680" decoding="async" alt="Desktop editor showing box selection, queued edits, crop, adjustments, and export button" loading="lazy" />
+            </div>
+            <div class="shot-body">
+              <h3>6. Queue edits and export up to 4K</h3>
+              <p>Stack multiple small edits with <strong>Add</strong> before running, compare Before and After, and download in PNG, JPEG, WebP, HEIC, PSD, TIFF, SVG, or ICO.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Safe OS Downloads -->
+    <section class="section" id="downloads">
+      <div class="wrap">
+        <div class="sec-head">
+          <h2>Safe downloads for every device</h2>
+          <p>Hosted directly on GitHub with open source code and SHA-256 file verification. Pick your system below.</p>
+        </div>
+
+        <div class="os-grid">
+          <!-- Mac Apple Silicon -->
+          <article class="os-card" data-os-card="mac">
+            <div class="os-top">
+              <div class="os-title">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M16.37 12.6c-.02-2.3 1.88-3.4 1.97-3.46-1.07-1.57-2.74-1.79-3.33-1.81-1.42-.14-2.77.84-3.49.84-.72 0-1.83-.82-3.01-.8-1.55.02-2.98.9-3.78 2.29-1.61 2.8-.41 6.94 1.16 9.2.77 1.11 1.68 2.36 2.88 2.31 1.16-.05 1.59-.75 2.99-.75 1.39 0 1.79.75 3.01.72 1.24-.02 2.03-1.13 2.79-2.25.88-1.29 1.24-2.54 1.26-2.6-.03-.01-2.42-.93-2.45-3.69ZM14.07 5.85c.64-.77 1.07-1.85.95-2.92-.92.04-2.03.61-2.69 1.38-.59.68-1.11 1.78-.97 2.83 1.02.08 2.07-.52 2.71-1.29Z" />
+                </svg>
+                <span>Mac (Apple Silicon)</span>
+              </div>
+              <span class="os-badge">M1 / M2 / M3 / M4</span>
+            </div>
+            <p class="os-desc">Runs offline on your Mac with full local key vault, HEIC support, and coding agent link.</p>
+            <ol class="os-steps">
+              <li>Download and unzip the Mac bundle.</li>
+              <li>Double-click <code>start-mac-linux.command</code>.</li>
+            </ol>
+            <div class="hash-box" data-hash="mac">SHA-256: a781d27cc232...abc40cef</div>
+            <div class="os-actions">
+              <a class="btn small solid" href="./downloads/OpenImageEditor-mac-arm64.zip" download>Download Mac .zip</a>
+              <a class="btn small" href="https://github.com/Opbagya/OpenImageEditor/releases/latest" data-gh-releases target="_blank" rel="noopener noreferrer">GitHub Release</a>
+            </div>
+          </article>
+
+          <!-- Windows -->
+          <article class="os-card" data-os-card="win">
+            <div class="os-top">
+              <div class="os-title">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M3 5.1 10.4 4v7.1H3V5.1Zm8.4-1.2L21 2.5v8.6h-9.6V3.9ZM3 12.9h7.4V20L3 18.9v-6Zm8.4 0H21v8.6l-9.6-1.4v-7.2Z" />
+                </svg>
+                <span>Windows (64-bit)</span>
+              </div>
+              <span class="os-badge">Windows 10 / 11</span>
+            </div>
+            <p class="os-desc">Offline Windows bundle with local Studio server, encrypted key storage, and all image formats.</p>
+            <ol class="os-steps">
+              <li>Download and extract the Windows zip folder.</li>
+              <li>Double-click <code>start-windows.bat</code> to open Studio.</li>
+            </ol>
+            <div class="hash-box" data-hash="win">SHA-256: d2641ed879ac...fae2b914</div>
+            <div class="os-actions">
+              <a class="btn small solid" href="./downloads/OpenImageEditor-win-x64.zip" download>Download Windows .zip</a>
+              <a class="btn small" href="https://github.com/Opbagya/OpenImageEditor/releases/latest" data-gh-releases target="_blank" rel="noopener noreferrer">GitHub Release</a>
+            </div>
+          </article>
+
+          <!-- iOS -->
+          <article class="os-card" data-os-card="ios">
+            <div class="os-top">
+              <div class="os-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="6" y="2" width="12" height="20" rx="2.5" />
+                  <path d="M10 18h4" />
+                </svg>
+                <span>iPhone &amp; iPad (iOS)</span>
+              </div>
+              <span class="os-badge">Safe Offline App</span>
+            </div>
+            <p class="os-desc">Installs safely straight from Safari with zero untrusted profiles, works offline, or pairs with your PC over Wi-Fi.</p>
+            <ol class="os-steps">
+              <li>Tap <strong>Open iOS App</strong> below in Safari.</li>
+              <li>Tap the <strong>Share</strong> icon, then <strong>Add to Home Screen</strong>.</li>
+            </ol>
+            <div class="hash-box" data-hash="web">Offline Bundle SHA-256: e302da006b54...26ffe80</div>
+            <div class="os-actions">
+              <a class="btn small solid" href="./studio/">Open iOS App</a>
+              <a class="btn small" href="./downloads/OpenImageEditor-offline-webapp.zip" download>Offline Bundle .zip</a>
+            </div>
+          </article>
+
+          <!-- Android -->
+          <article class="os-card" data-os-card="android">
+            <div class="os-top">
+              <div class="os-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="6" y="2" width="12" height="20" rx="2.5" />
+                  <circle cx="12" cy="18" r="0.8" fill="currentColor" />
+                </svg>
+                <span>Android</span>
+              </div>
+              <span class="os-badge">Safe Offline App</span>
+            </div>
+            <p class="os-desc">Install cleanly from Chrome without risky unknown APK files, or download the signed GitHub offline package.</p>
+            <ol class="os-steps">
+              <li>Tap <strong>Open Android App</strong> in Chrome.</li>
+              <li>Tap <strong>Menu &rarr; Install app</strong> to keep it offline on your home screen.</li>
+            </ol>
+            <div class="hash-box" data-hash="web">Offline Bundle SHA-256: e302da006b54...26ffe80</div>
+            <div class="os-actions">
+              <a class="btn small solid" href="./studio/">Open Android App</a>
+              <a class="btn small" href="./downloads/OpenImageEditor-offline-webapp.zip" download>Offline Bundle .zip</a>
+            </div>
+          </article>
+        </div>
+
+        <div class="trust-bar">
+          <div class="trust-info">
+            <svg class="trust-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+              <path d="m9 12 2 2 4-4" />
+            </svg>
+            <div>
+              <strong>Verified safe downloads</strong>
+              <span>Every zip file is built in the open from MIT-licensed source code on GitHub, served over HTTPS, and matched to a public SHA-256 fingerprint. No hidden trackers or adware.</span>
+            </div>
+          </div>
+          <a class="btn small" href="./downloads/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">View SHA256SUMS.txt</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Simple 3-step guide + API key links -->
+    <section class="section" id="guide">
+      <div class="wrap">
+        <div class="sec-head">
+          <h2>Start in three easy steps</h2>
+          <p>Everything runs on your own machine. Here is how to get set up in two minutes.</p>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-card">
+            <div class="step-num">STEP 1</div>
+            <h3>Open on your device</h3>
+            <p>Download the zip for Mac or Windows, or tap <strong>Open Web App</strong> on iPhone or Android to save it for offline use.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">STEP 2</div>
+            <h3>Add a key (optional)</h3>
+            <p>Offline editing works immediately with no key. For AI edits, click Settings and paste your own API key from any provider below.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">STEP 3</div>
+            <h3>Circle, drop, and edit</h3>
+            <p>Draw a circle around what to change, or drop extra images (auto-named <code>@image1</code>, <code>@image2</code>) and tell the AI what to do.</p>
+          </div>
+        </div>
+
+        <div class="key-links" aria-label="Official API key links">
+          <span style="font-size: 13.5px; color: var(--muted); margin-right: 4px;">Get your own keys directly:</span>
+          <a class="key-pill" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google Gemini Key &nearr;</a>
+          <a class="key-pill" href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">OpenAI Key &nearr;</a>
+          <a class="key-pill" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer">Anthropic Claude Key &nearr;</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section" id="faq">
+      <div class="wrap faq-wrap">
+        <div>
+          <h2>Questions</h2>
+          <p style="color: var(--muted); font-size: 15px;">Plain answers before you download.</p>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item">
+            <summary>How much does OpenImageEditor cost?</summary>
+            <p>OpenImageEditor itself is 100% free and open source (MIT license). Because it runs on your own device, we never charge a subscription and we have zero server bills. If you use cloud AI models, you pay only your own API key provider directly.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Are my API keys safe from leaking?</summary>
+            <p>Yes. In the desktop app, your API keys are encrypted with AES-256-GCM inside a private file on your own computer (<code>~/.openimageeditor/vault.json</code>) and are never sent back to the browser screen or shared with external coding agents. You can also lock the vault with your own passphrase.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Can I edit photos without internet or without an API key?</summary>
+            <p>Yes. Cropping, rotating, flipping, color adjustments, adding text, flattening dropped <code>@image1</code> layers, version history, and exporting to PNG, JPEG, WebP, TIFF, BMP, SVG, and ICO up to 4K all work 100% offline with zero keys. You can also connect local ComfyUI or Ollama for offline AI.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Why does it name dropped photos @image1 and @image2?</summary>
+            <p>When you attach several reference images, it is easy for both you and the AI to mix up which picture you are talking about. Naming them <code>@image1</code>, <code>@image2</code>, and placing them on the canvas lets you write clear instructions like "make background look like @image1".</p>
+          </details>
+          <details class="faq-item">
+            <summary>Which coding agents can I connect?</summary>
+            <p>Claude Code, OpenCode, OpenAI Codex CLI, and Antigravity. Open Settings &rarr; Coding Agents inside the app to copy the setup command. Whenever your agent updates the image, the app refreshes automatically.</p>
+          </details>
+          <details class="faq-item">
+            <summary>How do I host this website and all downloads on my GitHub?</summary>
+            <p>Push the repository to GitHub and turn on GitHub Pages (Source: GitHub Actions). The included workflow automatically builds the site, deploys the live offline Web App at <code>/studio/</code>, and generates Mac, Windows, and offline web zip files with SHA-256 checksums.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Closing CTA -->
+    <section class="close-cta">
+      <div class="wrap">
+        <h2>Built in the open</h2>
+        <p>Free, MIT licensed, and hosted directly on your own computer or GitHub.</p>
+        <div style="display: flex; justify-content: center; flex-wrap: wrap; gap: 10px;">
+          <a class="btn solid" href="./studio/">Launch OpenImageEditor</a>
+          <a class="btn" href="https://github.com/Opbagya/OpenImageEditor" data-gh-repo target="_blank" rel="noopener noreferrer">Star on GitHub</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot-inner">
+      <div style="display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text);">
+        <img src="./icon.svg" alt="" width="18" height="18" style="border-radius: 4px;" />
+        <span>OpenImageEditor</span>
+      </div>
+
+      <div class="foot-links">
+        <a href="#features">Features</a>
+        <a href="#screenshots">Screenshots</a>
+        <a href="#downloads">Downloads</a>
+        <a href="#guide">Guide</a>
+        <a href="https://github.com/Opbagya/OpenImageEditor" data-gh-repo target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+
+      <div>MIT License &middot; Local-first &amp; offline ready</div>
+    </div>
+  </footer>
+
+  <!-- Screenshot Zoom Modal -->
+  <dialog class="lightbox" data-lightbox aria-label="Screenshot preview">
+    <div class="lb-head">
+      <span data-lb-title>Feature preview</span>
+      <button class="icon-btn" type="button" data-lb-close aria-label="Close preview">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+    <img class="lb-img" data-lb-img src="./images/hero-studio.webp" alt="Expanded feature preview" />
+  </dialog>
+
+  <script src="./config.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
