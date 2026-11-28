@@ -528,6 +528,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         placeholder: `Describe changes or how to place ${selectedAttachment.tag}`,
         currentText: popoverInput || selectedAttachment.instruction || '',
         anchorX: selectedAttachment.x + selectedAttachment.w / 2,
+        topY: Math.max(0.02, selectedAttachment.y),
         anchorY: Math.min(0.92, selectedAttachment.y + selectedAttachment.h)
       }
     : selectedRegion
@@ -538,9 +539,18 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           placeholder: `Describe changes for ${selectedRegion.label}`,
           currentText: popoverInput || selectedRegion.instruction || '',
           anchorX: selectedRegion.bbox.x + selectedRegion.bbox.w / 2,
+          topY: Math.max(0.02, selectedRegion.bbox.y),
           anchorY: Math.min(0.92, selectedRegion.bbox.y + selectedRegion.bbox.h)
         }
       : null;
+
+  const popoverPlacement = activeTarget
+    ? activeTarget.anchorY <= 0.66
+      ? 'below'
+      : activeTarget.topY >= 0.24
+        ? 'above'
+        : 'inside-top'
+    : 'below';
 
   const aspectRatio = canvasWidth / Math.max(1, canvasHeight);
   const filterCss = buildCssFilterString(adjustments);
@@ -1485,14 +1495,30 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 data-overlay-interactive="true"
                 style={{
                   left: `${Math.min(78, Math.max(22, activeTarget.anchorX * 100))}%`,
-                  top: `${Math.min(94, activeTarget.anchorY * 100 + 2)}%`,
-                  transform: `translateX(-50%) scale(${1 / Math.max(0.25, zoom)})`,
-                  transformOrigin: 'top center'
+                  ...(popoverPlacement === 'above'
+                    ? {
+                        bottom: `${Math.min(92, (1 - activeTarget.topY) * 100 + 2)}%`,
+                        transform: `translateX(-50%) scale(${1 / Math.max(0.25, zoom)})`,
+                        transformOrigin: 'bottom center'
+                      }
+                    : popoverPlacement === 'inside-top'
+                      ? {
+                          top: `${Math.min(52, Math.max(10, activeTarget.topY * 100 + 6))}%`,
+                          transform: `translateX(-50%) scale(${1 / Math.max(0.25, zoom)})`,
+                          transformOrigin: 'top center'
+                        }
+                      : {
+                          top: `${Math.min(94, activeTarget.anchorY * 100 + 2)}%`,
+                          transform: `translateX(-50%) scale(${1 / Math.max(0.25, zoom)})`,
+                          transformOrigin: 'top center'
+                        })
                 }}
                 className="hidden md:block absolute z-30 w-[390px] max-w-[92vw]"
               >
-                {/* Upward triangle pointer */}
-                <div className="w-3 h-3 bg-[#242527] border-l border-t border-white/15 rotate-45 mx-auto -mb-1.5" />
+                {/* Upward triangle pointer when placed below */}
+                {popoverPlacement === 'below' && (
+                  <div className="w-3 h-3 bg-[#242527] border-l border-t border-white/15 rotate-45 mx-auto -mb-1.5" />
+                )}
                 <div className="rounded-2xl bg-[#242527]/95 backdrop-blur-xl border border-white/15 shadow-2xl p-2.5 space-y-2">
                   <div className="flex items-center justify-between gap-2 px-1">
                     <span className="text-[11px] font-semibold text-[#9dc0fa]">{activeTarget.tag}</span>
@@ -1585,6 +1611,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     </button>
                   </div>
                 </div>
+                {/* Downward triangle pointer when placed above */}
+                {popoverPlacement === 'above' && (
+                  <div className="w-3 h-3 bg-[#242527] border-r border-b border-white/15 rotate-45 mx-auto -mt-1.5" />
+                )}
               </div>
             )}
           </div>
