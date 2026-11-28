@@ -1075,9 +1075,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 data-overlay-interactive="true"
                 style={{
                   left: `${Math.min(78, Math.max(22, textDraft.x * 100))}%`,
-                  top: `${Math.min(92, textDraft.y * 100 + 4)}%`
+                  top: `${Math.min(92, textDraft.y * 100 + 4)}%`,
+                  transform: `translateX(-50%) scale(${1 / Math.max(0.25, zoom)})`,
+                  transformOrigin: 'top center'
                 }}
-                className="hidden md:block absolute -translate-x-1/2 z-30 w-[340px] max-w-[92vw]"
+                className="hidden md:block absolute z-30 w-[340px] max-w-[92vw]"
               >
                 <div className="w-3 h-3 bg-[#242527] border-l border-t border-white/15 rotate-45 mx-auto -mb-1.5" />
                 <div className="rounded-2xl bg-[#242527]/95 backdrop-blur-xl border border-white/15 shadow-xl p-2.5 space-y-2">
@@ -1146,9 +1148,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 data-overlay-interactive="true"
                 style={{
                   left: `${Math.min(78, Math.max(22, activeTarget.anchorX * 100))}%`,
-                  top: `${Math.min(94, activeTarget.anchorY * 100 + 2)}%`
+                  top: `${Math.min(94, activeTarget.anchorY * 100 + 2)}%`,
+                  transform: `translateX(-50%) scale(${1 / Math.max(0.25, zoom)})`,
+                  transformOrigin: 'top center'
                 }}
-                className="hidden md:block absolute -translate-x-1/2 z-30 w-[390px] max-w-[92vw]"
+                className="hidden md:block absolute z-30 w-[390px] max-w-[92vw]"
               >
                 {/* Upward triangle pointer */}
                 <div className="w-3 h-3 bg-[#242527] border-l border-t border-white/15 rotate-45 mx-auto -mb-1.5" />
