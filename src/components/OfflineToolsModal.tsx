@@ -16,9 +16,8 @@ import {
 import type { EditRegion, ExportFormat } from '../types';
 import type { CanvasInteractiveOverlay } from './CanvasStage';
 import {
-  applyCutoutTouchupStrokes,
+  CutoutTouchupSession,
   applyPrivacyRedaction,
-  compositeCutoutWithBg,
   convertToFormat,
   inspectExifBytes,
   removeBackgroundOffline,
@@ -27,7 +26,6 @@ import {
   stripAllMetadata,
   triggerBlobDownload,
   type BoxRect,
-  type BrushStroke,
   type ExifReport
 } from '../utils/offlineTools';
 
@@ -94,12 +92,11 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
 
   // 1. Remove BG + Direct-on-Canvas Touch-up Brush
   const [bgFill, setBgFill] = useState<'transparent' | '#ffffff' | '#131314' | '#7baaf7'>('transparent');
-  const [rawCutoutUrl, setRawCutoutUrl] = useState<string | null>(null);
-  const [editedCutoutUrl, setEditedCutoutUrl] = useState<string | null>(null);
-  const [compositedBgPreview, setCompositedBgPreview] = useState<string | null>(null);
+  const [bgPreviewUrl, setBgPreviewUrl] = useState<string | null>(null);
   const [bgBrushMode, setBgBrushMode] = useState<'erase' | 'restore'>('erase');
   const [bgBrushSize, setBgBrushSize] = useState(28);
-  const [bgStrokes, setBgStrokes] = useState<BrushStroke[]>([]);
+  const [bgStrokeCount, setBgStrokeCount] = useState(0);
+  const touchupSessionRef = useRef<CutoutTouchupSession | null>(null);
 
   // 2. Privacy Blur (Direct-on-Canvas Boxes)
   const [blurMode, setBlurMode] = useState<'pixelate' | 'blur'>('pixelate');
@@ -140,32 +137,20 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
         setPreviewH(res.height);
         setTargetW(res.width);
         setTargetH(res.height);
-        setRawCutoutUrl(null);
-        setEditedCutoutUrl(null);
-        setCompositedBgPreview(null);
-        setBgStrokes([]);
+        touchupSessionRef.current = null;
+        setBgPreviewUrl(null);
+        setBgStrokeCount(0);
         setBoxes([]);
         setWmStrokes([]);
       })
       .catch(() => {});
   }, [open, baseWidth, baseHeight, renderFlattened, onOverlayChange]);
 
-  // Keep composited preview in sync when bgFill or editedCutoutUrl changes
+  // Re-render composite synchronously when bgFill changes
   useEffect(() => {
-    if (!editedCutoutUrl) {
-      setCompositedBgPreview(null);
-      return;
-    }
-    let cancelled = false;
-    compositeCutoutWithBg(editedCutoutUrl, bgFill)
-      .then((res) => {
-        if (!cancelled) setCompositedBgPreview(res.dataUrl);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [editedCutoutUrl, bgFill]);
+    if (!touchupSessionRef.current) return;
+    setBgPreviewUrl(touchupSessionRef.current.renderComposite(bgFill));
+  }, [bgFill]);
 
   // Sync active canvas overlay so painting/boxing happens directly on the zoomed main canvas
   useEffect(() => {
@@ -174,19 +159,18 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
       return;
     }
 
-    if (tab === 'bg' && editedCutoutUrl) {
+    if (tab === 'bg' && bgPreviewUrl && touchupSessionRef.current) {
       onOverlayChange({
         mode: 'bg-refine',
-        previewDataUrl: compositedBgPreview || editedCutoutUrl,
+        previewDataUrl: bgPreviewUrl,
         checkerboard: bgFill === 'transparent',
         brushMode: bgBrushMode,
         brushSizePx: bgBrushSize,
-        onAddBrushStroke: async (stroke) => {
-          if (!previewUrl || !rawCutoutUrl) return;
-          const next = [...bgStrokes, { ...stroke, mode: bgBrushMode }];
-          setBgStrokes(next);
-          const updated = await applyCutoutTouchupStrokes(previewUrl, rawCutoutUrl, next);
-          setEditedCutoutUrl(updated);
+        onAddBrushStroke: (stroke) => {
+          if (!touchupSessionRef.current) return;
+          const nextUrl = touchupSessionRef.current.addStroke({ ...stroke, mode: bgBrushMode }, bgFill);
+          setBgStrokeCount((c) => c + 1);
+          setBgPreviewUrl(nextUrl);
         }
       });
       return;
@@ -217,13 +201,10 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
     open,
     tab,
     previewUrl,
-    editedCutoutUrl,
-    compositedBgPreview,
+    bgPreviewUrl,
     bgFill,
     bgBrushMode,
     bgBrushSize,
-    bgStrokes,
-    rawCutoutUrl,
     boxes,
     blurStrength,
     wmBrushSize,
@@ -240,12 +221,13 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
     if (!previewUrl) return;
     setErrorMsg(null);
     setDoneMsg(null);
-    setBusyMsg('Loading offline cutout model...');
+    setBusyMsg('Preparing offline cutout...');
     try {
       const res = await removeBackgroundOffline(previewUrl, bgFill, (m) => setBusyMsg(m));
-      setRawCutoutUrl(res.cutoutUrl);
-      setEditedCutoutUrl(res.cutoutUrl);
-      setBgStrokes([]);
+      const session = await CutoutTouchupSession.create(previewUrl, res.cutoutUrl);
+      touchupSessionRef.current = session;
+      setBgStrokeCount(0);
+      setBgPreviewUrl(session.renderComposite(bgFill));
       setDoneMsg('Previewing on canvas — zoom & brush directly on the photo, then click Apply.');
     } catch (e) {
       setErrorMsg((e as Error).message || 'Background removal failed');
@@ -254,22 +236,16 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
     }
   };
 
-  const handleApplyCutout = async () => {
-    if (!editedCutoutUrl) return;
-    setBusyMsg('Applying cutout...');
-    try {
-      const finalImg = await compositeCutoutWithBg(editedCutoutUrl, bgFill);
-      setRawCutoutUrl(null);
-      setEditedCutoutUrl(null);
-      setBgStrokes([]);
-      onOverlayChange(null);
-      onApplyToCanvas({ ...finalImg, label: 'Removed Background' });
-      setDoneMsg('Saved to canvas.');
-    } catch (e) {
-      setErrorMsg((e as Error).message);
-    } finally {
-      setBusyMsg(null);
-    }
+  const handleApplyCutout = () => {
+    if (!touchupSessionRef.current) return;
+    const finalDataUrl = touchupSessionRef.current.renderComposite(bgFill);
+    const { width, height } = touchupSessionRef.current;
+    touchupSessionRef.current = null;
+    setBgPreviewUrl(null);
+    setBgStrokeCount(0);
+    onOverlayChange(null);
+    onApplyToCanvas({ dataUrl: finalDataUrl, width, height, label: 'Removed Background' });
+    setDoneMsg('Saved to canvas.');
   };
 
   // --- 2. Privacy Blur ---
@@ -486,7 +462,7 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
                   </div>
                 </div>
 
-                {!editedCutoutUrl ? (
+                {!bgPreviewUrl ? (
                   <button
                     type="button"
                     disabled={Boolean(busyMsg)}
@@ -499,15 +475,13 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
                   <div className="pt-3 border-t border-white/[0.07] space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-[12px] font-medium text-white/90">Refine on Canvas</span>
-                      {bgStrokes.length > 0 && (
+                      {bgStrokeCount > 0 && (
                         <button
                           type="button"
-                          onClick={async () => {
-                            if (!previewUrl || !rawCutoutUrl) return;
-                            const next = bgStrokes.slice(0, -1);
-                            setBgStrokes(next);
-                            const updated = await applyCutoutTouchupStrokes(previewUrl, rawCutoutUrl, next);
-                            setEditedCutoutUrl(updated);
+                          onClick={() => {
+                            if (!touchupSessionRef.current) return;
+                            setBgStrokeCount((c) => Math.max(0, c - 1));
+                            setBgPreviewUrl(touchupSessionRef.current.undo(bgFill));
                           }}
                           className="inline-flex items-center gap-1 text-[11px] text-white/60 hover:text-white"
                         >
@@ -562,9 +536,9 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          setRawCutoutUrl(null);
-                          setEditedCutoutUrl(null);
-                          setBgStrokes([]);
+                          touchupSessionRef.current = null;
+                          setBgPreviewUrl(null);
+                          setBgStrokeCount(0);
                           setDoneMsg(null);
                         }}
                         className="px-3 py-2 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] text-xs text-white/80"

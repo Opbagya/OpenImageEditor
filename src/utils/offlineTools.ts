@@ -62,25 +62,27 @@ export function triggerBlobDownload(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** 1. Offline AI Background Removal via @imgly/background-removal (full-precision isnet) */
+/** 1. Offline AI Background Removal via @imgly/background-removal (bundled isnet_quint8) */
 export async function removeBackgroundOffline(
   dataUrl: string,
   bgColor: string | 'transparent',
   onProgress?: (label: string) => void
 ): Promise<{ dataUrl: string; cutoutUrl: string; width: number; height: number }> {
-  onProgress?.('Loading offline cutout model...');
+  onProgress?.('Preparing offline cutout...');
   const { removeBackground } = await import('@imgly/background-removal');
 
   const inputRes = await fetch(dataUrl);
   const inputBlob = await inputRes.blob();
+  const publicPath = new URL('./bg-models/', window.location.href).href;
 
   const cutoutBlob = await removeBackground(inputBlob, {
-    model: 'isnet',
+    publicPath,
+    model: 'isnet_quint8',
     output: { format: 'image/png', quality: 1 },
     progress: (key: string, current: number, total: number) => {
       if (total > 0) {
         const pct = Math.min(100, Math.round((current / total) * 100));
-        onProgress?.(key.includes('fetch') ? `Downloading model (${pct}%)...` : `Cutting out subject (${pct}%)...`);
+        onProgress?.(key.includes('fetch') ? `Loading local model (${pct}%)...` : `Cutting out subject (${pct}%)...`);
       }
     }
   });
@@ -118,34 +120,49 @@ export interface BrushStroke {
   mode: 'erase' | 'restore';
 }
 
-/** Apply soft-feathered erase/restore strokes to a cutout PNG using the original image */
-export async function applyCutoutTouchupStrokes(
-  originalUrl: string,
-  cutoutUrl: string,
-  strokes: BrushStroke[]
-): Promise<string> {
-  if (strokes.length === 0) return cutoutUrl;
-  const [origImg, cutImg] = await Promise.all([loadImage(originalUrl), loadImage(cutoutUrl)]);
-  const w = cutImg.naturalWidth || origImg.naturalWidth || 1024;
-  const h = cutImg.naturalHeight || origImg.naturalHeight || 1024;
+/** Fast in-memory touch-up session so strokes never re-decode full PNGs */
+export class CutoutTouchupSession {
+  readonly width: number;
+  readonly height: number;
+  private origCanvas: HTMLCanvasElement;
+  private baseCutCanvas: HTMLCanvasElement;
+  private workCanvas: HTMLCanvasElement;
+  private strokes: BrushStroke[] = [];
 
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
-  ctx.drawImage(cutImg, 0, 0, w, h);
+  private constructor(width: number, height: number, origCanvas: HTMLCanvasElement, baseCutCanvas: HTMLCanvasElement) {
+    this.width = width;
+    this.height = height;
+    this.origCanvas = origCanvas;
+    this.baseCutCanvas = baseCutCanvas;
+    this.workCanvas = document.createElement('canvas');
+    this.workCanvas.width = width;
+    this.workCanvas.height = height;
+    this.workCanvas.getContext('2d')!.drawImage(baseCutCanvas, 0, 0);
+  }
 
-  // Pre-render feathered brush pattern onto original for restore
-  const origCanvas = document.createElement('canvas');
-  origCanvas.width = w;
-  origCanvas.height = h;
-  origCanvas.getContext('2d')!.drawImage(origImg, 0, 0, w, h);
+  static async create(originalUrl: string, cutoutUrl: string): Promise<CutoutTouchupSession> {
+    const [origImg, cutImg] = await Promise.all([loadImage(originalUrl), loadImage(cutoutUrl)]);
+    const w = cutImg.naturalWidth || origImg.naturalWidth || 1024;
+    const h = cutImg.naturalHeight || origImg.naturalHeight || 1024;
 
-  const minDim = Math.min(w, h);
+    const origCanvas = document.createElement('canvas');
+    origCanvas.width = w;
+    origCanvas.height = h;
+    origCanvas.getContext('2d')!.drawImage(origImg, 0, 0, w, h);
 
-  for (const stroke of strokes) {
-    if (stroke.points.length === 0) continue;
-    const radius = Math.max(2, (stroke.sizeNormalized * minDim) / 2);
+    const baseCutCanvas = document.createElement('canvas');
+    baseCutCanvas.width = w;
+    baseCutCanvas.height = h;
+    baseCutCanvas.getContext('2d')!.drawImage(cutImg, 0, 0, w, h);
+
+    return new CutoutTouchupSession(w, h, origCanvas, baseCutCanvas);
+  }
+
+  private paintStroke(ctx: CanvasRenderingContext2D, stroke: BrushStroke) {
+    if (stroke.points.length === 0) return;
+    const w = this.width;
+    const h = this.height;
+    const radius = Math.max(2, (stroke.sizeNormalized * Math.min(w, h)) / 2);
 
     if (stroke.mode === 'erase') {
       ctx.save();
@@ -161,13 +178,10 @@ export async function applyCutoutTouchupStrokes(
       for (let i = 1; i < stroke.points.length; i++) {
         ctx.lineTo(stroke.points[i].x * w, stroke.points[i].y * h);
       }
-      if (stroke.points.length === 1) {
-        ctx.lineTo(stroke.points[0].x * w + 0.1, stroke.points[0].y * h + 0.1);
-      }
+      if (stroke.points.length === 1) ctx.lineTo(stroke.points[0].x * w + 0.1, stroke.points[0].y * h + 0.1);
       ctx.stroke();
       ctx.restore();
     } else {
-      // Restore pixels from original image along the stroke path
       const maskCanvas = document.createElement('canvas');
       maskCanvas.width = w;
       maskCanvas.height = h;
@@ -181,18 +195,40 @@ export async function applyCutoutTouchupStrokes(
       for (let i = 1; i < stroke.points.length; i++) {
         mctx.lineTo(stroke.points[i].x * w, stroke.points[i].y * h);
       }
-      if (stroke.points.length === 1) {
-        mctx.lineTo(stroke.points[0].x * w + 0.1, stroke.points[0].y * h + 0.1);
-      }
+      if (stroke.points.length === 1) mctx.lineTo(stroke.points[0].x * w + 0.1, stroke.points[0].y * h + 0.1);
       mctx.stroke();
-
       mctx.globalCompositeOperation = 'source-in';
-      mctx.drawImage(origCanvas, 0, 0);
+      mctx.drawImage(this.origCanvas, 0, 0);
       ctx.drawImage(maskCanvas, 0, 0);
     }
   }
 
-  return canvas.toDataURL('image/png');
+  addStroke(stroke: BrushStroke, bgColor: string | 'transparent'): string {
+    this.strokes.push(stroke);
+    this.paintStroke(this.workCanvas.getContext('2d')!, stroke);
+    return this.renderComposite(bgColor);
+  }
+
+  undo(bgColor: string | 'transparent'): string {
+    this.strokes.pop();
+    const ctx = this.workCanvas.getContext('2d')!;
+    ctx.clearRect(0, 0, this.width, this.height);
+    ctx.drawImage(this.baseCutCanvas, 0, 0);
+    for (const s of this.strokes) this.paintStroke(ctx, s);
+    return this.renderComposite(bgColor);
+  }
+
+  renderComposite(bgColor: string | 'transparent'): string {
+    if (bgColor === 'transparent') return this.workCanvas.toDataURL('image/png');
+    const c = document.createElement('canvas');
+    c.width = this.width;
+    c.height = this.height;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = bgColor;
+    ctx.fillRect(0, 0, this.width, this.height);
+    ctx.drawImage(this.workCanvas, 0, 0);
+    return c.toDataURL('image/png');
+  }
 }
 
 /** 6. Offline Watermark / Object Remover (Inward Boundary Diffusion Inpainting) */
