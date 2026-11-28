@@ -335,3 +335,109 @@ export async function runImageEditJob(payload) {
 
   throw new Error(`Unsupported provider: ${providerId}`);
 }
+
+const DETECT_PROMPT =
+  'Detect up to 10 distinct visible objects or elements in this image (e.g., person, sunglasses, car, sun, scarf, tree, dog). ' +
+  'Return ONLY a JSON array of objects, each with "label" (1-3 words) and "box_2d" as [ymin, xmin, ymax, xmax] integers from 0 to 1000.';
+
+function parseDetectedObjectsServer(rawText) {
+  const cleaned = String(rawText || '')
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  const match = cleaned.match(/\[[\s\S]*\]/);
+  let arr;
+  try {
+    arr = JSON.parse(match ? match[0] : cleaned);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(arr)) return [];
+  const results = [];
+  for (let i = 0; i < arr.length && results.length < 12; i++) {
+    const item = arr[i];
+    if (!item || typeof item !== 'object') continue;
+    const label = String(item.label || item.name || '').trim();
+    const box = Array.isArray(item.box_2d) ? item.box_2d : Array.isArray(item.bbox) ? item.bbox : null;
+    if (!label || !box || box.length < 4) continue;
+    let [ymin, xmin, ymax, xmax] = box.map(Number);
+    if ([ymin, xmin, ymax, xmax].some((n) => !Number.isFinite(n))) continue;
+    if (Math.max(ymin, xmin, ymax, xmax) > 1.5) {
+      ymin /= 1000;
+      xmin /= 1000;
+      ymax /= 1000;
+      xmax /= 1000;
+    }
+    const x = Math.max(0, Math.min(1, xmin));
+    const y = Math.max(0, Math.min(1, ymin));
+    const w = Math.max(0, Math.min(1 - x, xmax - x));
+    const h = Math.max(0, Math.min(1 - y, ymax - y));
+    if (w < 0.025 || h < 0.025 || (w > 0.98 && h > 0.98)) continue;
+    results.push({ id: `obj-${Date.now()}-${i}`, label, bbox: { x, y, w, h } });
+  }
+  return results;
+}
+
+export async function detectObjectsJob({ providerId, baseImageDataUrl }) {
+  const vault = await readVaultRaw();
+  const pid = String(providerId || vault.activeProvider || 'google');
+  const effectiveId = pid.startsWith('agent:') ? 'google' : pid;
+  const cfg = await getConfigFor(effectiveId);
+  if (cfg.source === 'locked') throw new Error('Vault is locked.');
+  if (!cfg.key) throw new Error('Add an API key in Settings to scan objects.');
+
+  const m = String(baseImageDataUrl || '').match(/^data:([^;]+);base64,(.+)$/);
+  if (!m) throw new Error('Invalid image for object scan.');
+
+  if (effectiveId === 'google' || (effectiveId === 'custom' && cfg.customKey?.format === 'google-gemini')) {
+    const addr = effectiveId === 'custom' ? String(cfg.customKey?.address || '').replace(/\/$/, '') : 'https://generativelanguage.googleapis.com/v1beta';
+    const model = effectiveId === 'custom' ? cfg.customKey?.model || 'gemini-2.5-flash' : 'gemini-2.5-flash';
+    const res = await fetch(`${addr}/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ inlineData: { mimeType: m[1], data: m[2] } }, { text: DETECT_PROMPT }] }],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
+      })
+    });
+    if (!res.ok) throw new Error(friendlyServerApiError('Google Gemini', res.status, await res.text()));
+    const data = await res.json();
+    const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('\n') || '';
+    return parseDetectedObjectsServer(text);
+  }
+
+  if (effectiveId === 'anthropic' || (effectiveId === 'custom' && cfg.customKey?.format === 'anthropic-messages')) {
+    const addr = effectiveId === 'custom' ? String(cfg.customKey?.address || '').replace(/\/$/, '') : 'https://api.anthropic.com';
+    const model = effectiveId === 'custom' ? cfg.customKey?.model || 'claude-sonnet-4-20250514' : cfg.model || 'claude-sonnet-4-20250514';
+    const res = await fetch(`${addr}/v1/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-key': cfg.key, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({
+        model,
+        max_tokens: 800,
+        messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: m[1], data: m[2] } }, { type: 'text', text: DETECT_PROMPT }] }]
+      })
+    });
+    if (!res.ok) throw new Error(friendlyServerApiError('Anthropic Claude', res.status, await res.text()));
+    const data = await res.json();
+    const text = (data.content || []).filter((c) => c.type === 'text').map((c) => c.text || '').join('\n');
+    return parseDetectedObjectsServer(text);
+  }
+
+  const addr = effectiveId === 'custom' ? String(cfg.customKey?.address || 'https://api.openai.com/v1').replace(/\/$/, '') : 'https://api.openai.com/v1';
+  const model = effectiveId === 'custom' ? cfg.customKey?.model || 'gpt-4o-mini' : 'gpt-4o-mini';
+  const res = await fetch(`${addr}/chat/completions`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${cfg.key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model,
+      max_tokens: 800,
+      temperature: 0.1,
+      messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: baseImageDataUrl } }, { type: 'text', text: DETECT_PROMPT }] }]
+    })
+  });
+  if (!res.ok) throw new Error(friendlyServerApiError('OpenAI', res.status, await res.text()));
+  const data = await res.json();
+  return parseDetectedObjectsServer(data.choices?.[0]?.message?.content || '');
+}

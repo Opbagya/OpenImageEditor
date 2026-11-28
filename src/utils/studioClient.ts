@@ -3,6 +3,7 @@ import type {
   AttachmentItem,
   CustomApiFormat,
   CustomKeyConfig,
+  DetectedObject,
   EditRegion,
   ProjectState,
   ProviderInfo,
@@ -728,4 +729,184 @@ export async function runAiEdit(
   }
 
   throw new Error('Choose a valid key in Settings.');
+}
+
+const DETECT_PROMPT =
+  'Detect up to 10 distinct visible objects or elements in this image (e.g., person, sunglasses, car, sun, scarf, tree, dog). ' +
+  'Return ONLY a JSON array of objects, each with "label" (1-3 words) and "box_2d" as [ymin, xmin, ymax, xmax] integers from 0 to 1000. ' +
+  'Example: [{"label":"Sunglasses","box_2d":[310,360,385,685]}]';
+
+async function downscaleForVision(dataUrl: string, maxDim = 896): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const w = img.naturalWidth || 512;
+      const h = img.naturalHeight || 512;
+      const scale = Math.min(1, maxDim / Math.max(w, h));
+      const tw = Math.max(1, Math.round(w * scale));
+      const th = Math.max(1, Math.round(h * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = tw;
+      canvas.height = th;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return resolve(dataUrl);
+      ctx.drawImage(img, 0, 0, tw, th);
+      resolve(canvas.toDataURL('image/jpeg', 0.8));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+function parseDetectedObjects(rawText: string): DetectedObject[] {
+  const cleaned = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  const match = cleaned.match(/\[[\s\S]*\]/);
+  const jsonStr = match ? match[0] : cleaned;
+  let arr: unknown;
+  try {
+    arr = JSON.parse(jsonStr);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(arr)) return [];
+
+  const results: DetectedObject[] = [];
+  for (let i = 0; i < arr.length && results.length < 12; i++) {
+    const item = arr[i] as Record<string, unknown>;
+    if (!item || typeof item !== 'object') continue;
+    const label = String(item.label || item.name || '').trim();
+    const box = Array.isArray(item.box_2d) ? item.box_2d : Array.isArray(item.bbox) ? item.bbox : null;
+    if (!label || !box || box.length < 4) continue;
+    let [ymin, xmin, ymax, xmax] = box.map(Number);
+    if ([ymin, xmin, ymax, xmax].some((n) => !Number.isFinite(n))) continue;
+    // Support either 0..1000 or 0..1 coordinates
+    if (Math.max(ymin, xmin, ymax, xmax) > 1.5) {
+      ymin /= 1000;
+      xmin /= 1000;
+      ymax /= 1000;
+      xmax /= 1000;
+    }
+    const x = Math.max(0, Math.min(1, xmin));
+    const y = Math.max(0, Math.min(1, ymin));
+    const w = Math.max(0, Math.min(1 - x, xmax - x));
+    const h = Math.max(0, Math.min(1 - y, ymax - y));
+    if (w < 0.025 || h < 0.025 || (w > 0.98 && h > 0.98)) continue;
+    results.push({ id: `obj-${Date.now()}-${i}`, label, bbox: { x, y, w, h } });
+  }
+  return results;
+}
+
+export async function detectObjectsWithAi(
+  serverAvailable: boolean,
+  payload: { providerId?: string; baseImageDataUrl: string }
+): Promise<DetectedObject[]> {
+  const compactImage = await downscaleForVision(payload.baseImageDataUrl);
+
+  if (serverAvailable) {
+    const res = await fetch('/api/detect-objects', {
+      method: 'POST',
+      headers: headersWithPin({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ providerId: payload.providerId, baseImageDataUrl: compactImage })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Could not scan objects');
+    return Array.isArray(data.objects) ? data.objects : [];
+  }
+
+  const raw = readBrowserVault();
+  const providerId = String(payload.providerId || raw.activeProvider || 'google');
+  const effectiveId = providerId.startsWith('agent:') ? 'google' : providerId;
+  const key = raw.keys?.[effectiveId];
+  if (!key) {
+    throw new Error('Add an AI API key in Settings to scan objects.');
+  }
+
+  const m = compactImage.match(/^data:([^;]+);base64,(.+)$/);
+  if (!m) throw new Error('Invalid image format for object scan.');
+
+  if (effectiveId === 'google' || (effectiveId === 'custom' && raw.customKey?.format === 'google-gemini')) {
+    const addr = effectiveId === 'custom' ? String(raw.customKey?.address || '').replace(/\/$/, '') : 'https://generativelanguage.googleapis.com/v1beta';
+    const model = effectiveId === 'custom' ? raw.customKey?.model || 'gemini-2.5-flash' : 'gemini-2.5-flash';
+    const res = await fetch(`${addr}/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: 'user',
+            parts: [{ inlineData: { mimeType: m[1], data: m[2] } }, { text: DETECT_PROMPT }]
+          }
+        ],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
+      })
+    });
+    if (!res.ok) throw new Error(friendlyApiError('Google Gemini', res.status, await res.text()));
+    const data = await res.json();
+    const text = data.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('\n') || '';
+    return parseDetectedObjects(text);
+  }
+
+  if (effectiveId === 'anthropic' || (effectiveId === 'custom' && raw.customKey?.format === 'anthropic-messages')) {
+    const addr = effectiveId === 'custom' ? String(raw.customKey?.address || '').replace(/\/$/, '') : 'https://api.anthropic.com';
+    const model = effectiveId === 'custom' ? raw.customKey?.model || 'claude-sonnet-4-20250514' : raw.models?.anthropic || 'claude-sonnet-4-20250514';
+    const res = await fetch(`${addr}/v1/messages`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': key,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: 800,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'image', source: { type: 'base64', media_type: m[1], data: m[2] } },
+              { type: 'text', text: DETECT_PROMPT }
+            ]
+          }
+        ]
+      })
+    });
+    if (!res.ok) throw new Error(friendlyApiError('Anthropic Claude', res.status, await res.text()));
+    const data = await res.json();
+    const text = (data.content || []).filter((c: { type?: string }) => c.type === 'text').map((c: { text?: string }) => c.text || '').join('\n');
+    return parseDetectedObjects(text);
+  }
+
+  // OpenAI or OpenAI-compatible custom endpoint
+  const addr =
+    effectiveId === 'custom'
+      ? String(raw.customKey?.address || 'https://api.openai.com/v1').replace(/\/$/, '')
+      : 'https://api.openai.com/v1';
+  const model = effectiveId === 'custom' ? raw.customKey?.model || 'gpt-4o-mini' : 'gpt-4o-mini';
+  const res = await fetch(`${addr}/chat/completions`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model,
+      max_tokens: 800,
+      temperature: 0.1,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'image_url', image_url: { url: compactImage } },
+            { type: 'text', text: DETECT_PROMPT }
+          ]
+        }
+      ]
+    })
+  });
+  if (!res.ok) throw new Error(friendlyApiError(effectiveId === 'custom' ? raw.customKey?.name || model : 'OpenAI', res.status, await res.text()));
+  const data = await res.json();
+  const text = data.choices?.[0]?.message?.content || '';
+  return parseDetectedObjects(text);
 }

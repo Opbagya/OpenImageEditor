@@ -16,7 +16,7 @@ import {
   setVaultPassphrase,
   unlockVaultWithPassphrase
 } from './vault.mjs';
-import { runImageEditJob, testProviderConnection } from './providers.mjs';
+import { detectObjectsJob, runImageEditJob, testProviderConnection } from './providers.mjs';
 import {
   ensureAgentFiles,
   loadProjectState,
@@ -242,6 +242,12 @@ export async function startStudioServer({ projectDir, port = 4319, lan = false }
         const body = await readJsonBody(req);
         const result = await runImageEditJob(body);
         return sendJson(res, 200, { ok: true, ...result });
+      }
+
+      if (url.pathname === '/api/detect-objects' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const objects = await detectObjectsJob(body);
+        return sendJson(res, 200, { ok: true, objects });
       }
 
       if (url.pathname === '/api/agent/info' && req.method === 'GET') {

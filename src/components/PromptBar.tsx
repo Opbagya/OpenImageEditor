@@ -168,50 +168,45 @@ export const PromptBar: React.FC<PromptBarProps> = ({
             <div className="px-2.5 py-1 text-[11px] font-medium text-white/50">AI models</div>
             {providers.map((p) => {
               const isSelected = p.id === activeProviderId;
+              const hasMultipleModels = Boolean(p.models && p.models.length > 1);
               return (
-                <div key={p.id} className="space-y-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSelectProvider(p.id);
-                      if (!p.models || p.models.length <= 1) setProviderOpen(false);
-                    }}
-                    className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs ${
-                      isSelected ? 'bg-[#7baaf7]/20 text-[#9dc0fa]' : 'text-white/80 hover:bg-white/[0.08]'
-                    }`}
-                  >
-                    <span className="truncate">{p.shortName}</span>
-                    <span className="flex items-center gap-1.5 shrink-0">
-                      {p.selectedModel && (
-                        <span className="text-[10px] text-white/45 truncate max-w-[125px]">{p.selectedModel}</span>
-                      )}
-                      <span className={`w-1.5 h-1.5 rounded-full ${p.configured ? 'bg-emerald-400' : 'bg-white/25'}`} />
-                    </span>
-                  </button>
-                  {isSelected && p.models && p.models.length > 1 && onSelectModel && (
-                    <div className="pl-3 pr-1 pb-1 flex flex-wrap gap-1">
-                      {p.models.map((m) => {
-                        const modelActive = p.selectedModel === m;
-                        return (
-                          <button
-                            key={m}
-                            type="button"
-                            onClick={() => {
-                              onSelectModel(p.id, m);
-                              setProviderOpen(false);
-                            }}
-                            className={`px-2 py-0.5 rounded-lg text-[10px] transition ${
-                              modelActive
-                                ? 'bg-[#7baaf7] text-[#0d1117] font-semibold'
-                                : 'bg-white/[0.06] text-white/70 hover:bg-white/[0.12] hover:text-white'
-                            }`}
-                          >
-                            {m}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
+                <div
+                  key={p.id}
+                  onClick={() => {
+                    onSelectProvider(p.id);
+                  }}
+                  className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs cursor-pointer transition ${
+                    isSelected ? 'bg-[#7baaf7]/20 text-[#9dc0fa]' : 'text-white/80 hover:bg-white/[0.08]'
+                  }`}
+                >
+                  <span className="truncate font-medium mr-2">{p.shortName}</span>
+                  <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                    {hasMultipleModels ? (
+                      <div className="relative inline-flex items-center">
+                        <select
+                          value={p.selectedModel || p.models![0]}
+                          onChange={(e) => {
+                            onSelectProvider(p.id);
+                            onSelectModel?.(p.id, e.target.value);
+                          }}
+                          className="appearance-none bg-black/40 hover:bg-black/60 text-white/90 text-[10px] font-mono border border-white/15 rounded-lg pl-2 pr-5 py-0.5 outline-none cursor-pointer focus:border-[#7baaf7] transition"
+                        >
+                          {p.models!.map((m) => (
+                            <option key={m} value={m} className="bg-[#242527] text-white">
+                              {m}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown className="w-3 h-3 text-white/50 absolute right-1.5 pointer-events-none" />
+                      </div>
+                    ) : p.selectedModel ? (
+                      <span className="text-[10px] text-white/45 font-mono truncate max-w-[120px]">{p.selectedModel}</span>
+                    ) : null}
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${p.configured ? 'bg-emerald-400' : 'bg-white/25'}`}
+                      title={p.configured ? 'Configured & ready' : 'Not configured'}
+                    />
+                  </div>
                 </div>
               );
             })}
@@ -236,37 +231,54 @@ export const PromptBar: React.FC<PromptBarProps> = ({
             <div className="my-1.5 border-t border-white/10" />
             <div className="flex items-center justify-between px-2.5 py-1">
               <span className="text-[11px] font-medium text-white/50">Coding agents</span>
-              {!serverAvailable && (
-                <span className="text-[10px] text-white/40">Local Studio</span>
+              {serverAvailable && (
+                <span className="text-[10px] text-emerald-400 font-mono">Live Bridge</span>
               )}
             </div>
-            {agentItems.map((ag) => {
-              const isSelected = activeProviderId === `agent:${ag.id}`;
-              return (
-                <button
-                  key={ag.id}
-                  type="button"
-                  onClick={() => {
-                    setProviderOpen(false);
-                    if (!serverAvailable) {
+            {(() => {
+              const activeOrPresent = agentItems.filter((ag) => ag.installed || activeProviderId === `agent:${ag.id}`);
+              if (activeOrPresent.length === 0) {
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProviderOpen(false);
                       onOpenSettings('agents');
-                      return;
-                    }
-                    onSelectProvider(`agent:${ag.id}`);
-                  }}
-                  className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs ${
-                    isSelected ? 'bg-[#7baaf7]/20 text-[#9dc0fa]' : 'text-white/80 hover:bg-white/[0.08]'
-                  }`}
-                >
-                  <span>{ag.name}</span>
-                  {serverAvailable ? (
-                    <span className={`w-1.5 h-1.5 rounded-full ${ag.installed ? 'bg-emerald-400' : 'bg-white/25'}`} />
-                  ) : (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/[0.08] text-white/55">Local</span>
-                  )}
-                </button>
-              );
-            })}
+                    }}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs text-white/60 hover:bg-white/[0.08] hover:text-white transition"
+                  >
+                    <span>Connect Desktop Agent</span>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/[0.08] text-[#9dc0fa]">1 command ↗</span>
+                  </button>
+                );
+              }
+              return activeOrPresent.map((ag) => {
+                const isSelected = activeProviderId === `agent:${ag.id}`;
+                return (
+                  <button
+                    key={ag.id}
+                    type="button"
+                    onClick={() => {
+                      setProviderOpen(false);
+                      if (!serverAvailable) {
+                        onOpenSettings('agents');
+                        return;
+                      }
+                      onSelectProvider(`agent:${ag.id}`);
+                    }}
+                    className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs ${
+                      isSelected ? 'bg-[#7baaf7]/20 text-[#9dc0fa]' : 'text-white/80 hover:bg-white/[0.08]'
+                    }`}
+                  >
+                    <span className="font-medium">{ag.name}</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] text-emerald-400/80">Active</span>
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                    </div>
+                  </button>
+                );
+              });
+            })()}
 
             <div className="my-1.5 border-t border-white/10" />
             <button

@@ -12,7 +12,10 @@ import type {
   Adjustments,
   AgentInfo,
   AttachmentItem,
+  BBox,
   CropRect,
+  DetectedObject,
+  EditRegion,
   HistoryVersion,
   ProjectState,
   ProvidersState,
@@ -25,6 +28,7 @@ import { flattenCompositeToDataUrl, generateMaskAndAnnotatedImages } from './uti
 import {
   activateProvider,
   checkLocalStudio,
+  detectObjectsWithAi,
   fetchAgentBridgeInfo,
   fetchProvidersState,
   loadSavedProject,
@@ -99,6 +103,11 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<'providers' | 'agents'>('providers');
   const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const [detectedObjects, setDetectedObjects] = useState<DetectedObject[]>([]);
+  const [showDetectedObjects, setShowDetectedObjects] = useState(false);
+  const [isScanningObjects, setIsScanningObjects] = useState(false);
+  const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
+  const detectedCacheRef = useRef<Map<string, DetectedObject[]>>(new Map());
   const [exportOpen, setExportOpen] = useState(false);
   const [onlineSearchOpen, setOnlineSearchOpen] = useState(false);
   const [onlineSearchSource, setOnlineSearchSource] = useState<OnlineSource>('pinterest');
@@ -604,6 +613,8 @@ export function App() {
           setPrompt('');
           setSelectedAttachmentId(null);
           setSelectedRegionId(null);
+          setShowDetectedObjects(false);
+          setSelectedObjectId(null);
         };
         img.src = first;
       } else if (res.textReply) {
@@ -615,6 +626,86 @@ export function App() {
     } finally {
       setIsRunning(false);
     }
+  };
+
+  const handleScanObjects = async () => {
+    if (!project.baseImageDataUrl) return;
+    if (showDetectedObjects && detectedObjects.length > 0) {
+      setShowDetectedObjects(false);
+      setSelectedObjectId(null);
+      return;
+    }
+    const cached = detectedCacheRef.current.get(project.baseImageDataUrl);
+    if (cached && cached.length > 0) {
+      setDetectedObjects(cached);
+      setShowDetectedObjects(true);
+      return;
+    }
+    setIsScanningObjects(true);
+    try {
+      const objects = await detectObjectsWithAi(serverAvailable, {
+        providerId: selectedAgentId ? `agent:${selectedAgentId}` : providersState?.activeProvider || 'google',
+        baseImageDataUrl: project.baseImageDataUrl
+      });
+      if (!objects.length) {
+        showToast('No distinct objects detected in this image');
+        return;
+      }
+      detectedCacheRef.current.set(project.baseImageDataUrl, objects);
+      setDetectedObjects(objects);
+      setShowDetectedObjects(true);
+      setSelectedObjectId(null);
+      showToast(`Detected ${objects.length} element${objects.length === 1 ? '' : 's'} — hover or tap to select`);
+    } catch (e) {
+      showToast((e as Error).message, 'error');
+    } finally {
+      setIsScanningObjects(false);
+    }
+  };
+
+  const objectToRectRegion = (obj: DetectedObject, instruction = ''): EditRegion => {
+    const { x, y, w, h } = obj.bbox;
+    return {
+      id: `reg-obj-${Date.now()}`,
+      tool: 'rect',
+      label: obj.label,
+      points: [
+        { x, y },
+        { x: x + w, y: y + h }
+      ],
+      bbox: obj.bbox,
+      instruction
+    };
+  };
+
+  const handleEditDetectedObject = (obj: DetectedObject) => {
+    const reg = objectToRectRegion(obj);
+    setProject((p) => ({ ...p, regions: [...p.regions, reg] }));
+    setSelectedRegionId(reg.id);
+    setShowDetectedObjects(false);
+    setSelectedObjectId(null);
+  };
+
+  const handleRemoveDetectedObject = async (obj: DetectedObject) => {
+    const reg = objectToRectRegion(obj, `Remove the ${obj.label} cleanly and fill the background naturally.`);
+    setProject((p) => ({ ...p, regions: [reg] }));
+    setShowDetectedObjects(false);
+    setSelectedObjectId(null);
+    await handleExecuteEdit(`Remove the ${obj.label} cleanly and fill the background naturally.`);
+  };
+
+  const handleMoveDetectedObject = async (obj: DetectedObject, nextBbox: BBox) => {
+    const reg = objectToRectRegion(obj);
+    setProject((p) => ({ ...p, regions: [reg] }));
+    setShowDetectedObjects(false);
+    setSelectedObjectId(null);
+    const fromX = Math.round((obj.bbox.x + obj.bbox.w / 2) * 100);
+    const fromY = Math.round((obj.bbox.y + obj.bbox.h / 2) * 100);
+    const toX = Math.round((nextBbox.x + nextBbox.w / 2) * 100);
+    const toY = Math.round((nextBbox.y + nextBbox.h / 2) * 100);
+    await handleExecuteEdit(
+      `Move the ${obj.label} from position (${fromX}%, ${fromY}%) to (${toX}%, ${toY}%) and cleanly fill its original spot to match the surrounding background.`
+    );
   };
 
   if (requiresPin) {
@@ -769,6 +860,15 @@ export function App() {
               setPan({ x: 0, y: 0 });
             }}
             onDropUrl={(url, asBase) => handleAttachFromUrl(url, asBase)}
+            detectedObjects={detectedObjects}
+            showDetectedObjects={showDetectedObjects}
+            isScanningObjects={isScanningObjects}
+            selectedObjectId={selectedObjectId}
+            onScanObjects={handleScanObjects}
+            onSelectObject={setSelectedObjectId}
+            onEditDetectedObject={handleEditDetectedObject}
+            onRemoveDetectedObject={handleRemoveDetectedObject}
+            onMoveDetectedObject={handleMoveDetectedObject}
             activeTool={activeTool}
             onSelectTool={setActiveTool}
             adjustments={project.adjustments}

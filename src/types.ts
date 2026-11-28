@@ -44,6 +44,12 @@ export interface EditRegion {
   instruction: string;
 }
 
+export interface DetectedObject {
+  id: string;
+  label: string;
+  bbox: BBox;
+}
+
 export interface TextLayer {
   id: string;
   text: string;
