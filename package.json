@@ -20,9 +20,6 @@
   "engines": {
     "node": ">=20.0.0"
   },
-  "dependencies": {
-    "@imgly/background-removal": "^1.7.0"
-  },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.70.2",
     "@tailwindcss/vite": "^4.3.5",

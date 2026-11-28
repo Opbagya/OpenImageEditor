@@ -12,7 +12,6 @@ import {
   SlidersHorizontal,
   SplitSquareHorizontal,
   Undo2,
-  Wrench,
   ZoomIn,
   ZoomOut,
   FilePlus2,
@@ -40,8 +39,6 @@ interface TopBarProps {
   canCompare: boolean;
   adjustOpen: boolean;
   onToggleAdjust: () => void;
-  toolsOpen: boolean;
-  onToggleTools: () => void;
   historyOpen: boolean;
   onToggleHistory: () => void;
   onOpenExport: () => void;
@@ -70,8 +67,6 @@ export const TopBar: React.FC<TopBarProps> = ({
   canCompare,
   adjustOpen,
   onToggleAdjust,
-  toolsOpen,
-  onToggleTools,
   historyOpen,
   onToggleHistory,
   onOpenExport,
@@ -288,20 +283,6 @@ export const TopBar: React.FC<TopBarProps> = ({
             <span>Adjust</span>
           </button>
 
-          <button
-            type="button"
-            onClick={onToggleTools}
-            data-tooltip="Offline Tools: Remove BG, Blur, Resize, Convert, Strip GPS, Watermark"
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap transition ${
-              toolsOpen
-                ? 'bg-[#7baaf7]/20 text-[#9dc0fa] border border-[#7baaf7]/40'
-                : 'text-white/85 hover:bg-white/[0.08]'
-            }`}
-          >
-            <Wrench className="w-3.5 h-3.5" />
-            <span>Tools</span>
-          </button>
-
           {canCompare && (
             <button
               type="button"
@@ -443,16 +424,6 @@ export const TopBar: React.FC<TopBarProps> = ({
               className="w-full flex items-center gap-2.5 px-3 py-2.5 text-xs text-left rounded-xl hover:bg-white/[0.07]"
             >
               <Plus className="w-4 h-4" /> Open image file
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMobileMenuOpen(false);
-                onToggleTools();
-              }}
-              className="w-full flex items-center gap-2.5 px-3 py-2.5 text-xs text-left rounded-xl hover:bg-white/[0.07]"
-            >
-              <Wrench className="w-4 h-4" /> Offline Tools
             </button>
             <button
               type="button"

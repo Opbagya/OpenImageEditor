@@ -21,7 +21,7 @@ export const WelcomeSetupModal: React.FC<WelcomeSetupModalProps> = ({
           <div>
             <h2 className="text-base font-semibold text-[#e3e3e3]">Welcome to OpenImageEditor</h2>
             <p className="text-xs text-white/60 mt-0.5">
-              Precision editing with AI models or 100% offline tools.
+              Precision editing with AI models or local Coding Agents.
             </p>
           </div>
           <button
@@ -72,9 +72,9 @@ export const WelcomeSetupModal: React.FC<WelcomeSetupModalProps> = ({
                 <Palette className="w-5 h-5" />
               </div>
               <div>
-                <div className="text-sm font-medium text-[#e3e3e3]">Offline Photo Tools</div>
+                <div className="text-sm font-medium text-[#e3e3e3]">Start Editing on Canvas</div>
                 <div className="text-xs text-white/55 mt-0.5">
-                  Background remover, privacy blur, crop, adjustments &amp; watermark removal
+                  Crop, adjust colors, add text, or start with a blank canvas
                 </div>
               </div>
             </div>

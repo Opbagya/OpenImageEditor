@@ -277,7 +277,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
               }}
               className="w-full text-left px-3 py-1.5 rounded-xl text-xs text-[#9dc0fa] hover:bg-white/[0.08]"
             >
-              Manage API Keys &amp; Agents...
+              Manage AI Models &amp; Agents...
             </button>
           </div>
         )}

@@ -281,7 +281,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.08] shrink-0">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-[#e3e3e3]">API Keys &amp; Models</h2>
+            <h2 className="text-base font-semibold text-[#e3e3e3]">AI Models</h2>
             <p className="text-xs text-white/55 truncate">Your keys stay on your own device, and each goes only to its service.</p>
           </div>
           <button type="button" onClick={handleClose} aria-label="Close settings" className="p-2 rounded-full hover:bg-white/10 text-white/75">
@@ -301,7 +301,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             }`}
           >
             <KeyRound className="w-3.5 h-3.5" />
-            <span>API Keys</span>
+            <span>AI Models</span>
           </button>
           <button
             type="button"
