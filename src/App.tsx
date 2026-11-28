@@ -5,6 +5,7 @@ import { PromptBar } from './components/PromptBar';
 import { SettingsModal } from './components/SettingsModal';
 import { ExportModal } from './components/ExportModal';
 import { SidePanels } from './components/SidePanels';
+import { FastTooltip } from './components/FastTooltip';
 import type {
   Adjustments,
   AttachmentItem,
@@ -865,6 +866,9 @@ export function App() {
           </button>
         </div>
       )}
+
+      {/* Fast Instant Tooltip Layer (~90ms, 1s quicker than OS hover delay) */}
+      <FastTooltip />
 
       {/* Non-blocking Toast (standard neutral webapp font colour — never yellow or red) */}
       {toast && (

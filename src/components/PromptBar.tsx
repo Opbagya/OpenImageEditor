@@ -283,7 +283,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
                     insertTag(att.tag);
                   }}
                   className="flex items-center gap-1.5 text-left"
-                  title={`Click to select ${att.tag} on canvas & insert tag`}
+                  data-tooltip={`Select ${att.tag} on canvas & insert tag`}
                 >
                   <img src={att.dataUrl} alt={att.tag} className="w-6 h-6 rounded-lg object-cover bg-black/40" />
                   <span className="text-xs font-semibold text-[#9dc0fa] whitespace-nowrap">{att.tag}</span>
@@ -291,7 +291,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
                 <button
                   type="button"
                   onClick={() => onToggleAttachmentMode(att.id)}
-                  title={att.mode === 'overlay' ? 'Placed on canvas (click for Ref Only)' : 'Reference only (click to place on canvas)'}
+                  data-tooltip={att.mode === 'overlay' ? 'Placed on canvas (click for Ref Only)' : 'Reference only (click to place on canvas)'}
                   className="p-1 rounded-md hover:bg-white/10 text-white/60"
                 >
                   {att.mode === 'overlay' ? <Layers className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
@@ -355,7 +355,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
             <button
               type="button"
               onClick={onAttachClick}
-              title="Attach image from Finder / Folder (auto-named @image1, @image2...)"
+              data-tooltip="Attach image (@image1, @image2...)"
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-xs text-white/85 whitespace-nowrap shrink-0 transition"
             >
               <Plus className="w-4 h-4" />
@@ -367,7 +367,8 @@ export const PromptBar: React.FC<PromptBarProps> = ({
               <button
                 type="button"
                 onClick={() => setMentionOpen((v) => !v)}
-                title="Insert @image tag"
+                data-tooltip="Insert @image tag"
+                aria-label="Insert @image tag"
                 className="p-1.5 rounded-full bg-white/[0.05] hover:bg-white/[0.12] text-[#9dc0fa] shrink-0"
               >
                 <AtSign className="w-3.5 h-3.5" />
@@ -379,7 +380,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
               <button
                 type="button"
                 onClick={onTogglePencil}
-                title="Circle or draw to show AI where to edit"
+                data-tooltip="Circle or draw to show AI where to edit"
                 className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs whitespace-nowrap shrink-0 transition ${
                   activeTool === 'pencil'
                     ? 'bg-[#7baaf7]/25 text-[#9dc0fa] border border-[#7baaf7]/40'
@@ -399,6 +400,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
                 setProviderOpen(false);
                 setMentionOpen(false);
               }}
+              data-tooltip="Visual style preset"
               className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs whitespace-nowrap shrink-0 transition ${
                 stylePreset !== 'None'
                   ? 'bg-[#7baaf7]/20 text-[#9dc0fa] border border-[#7baaf7]/35'
@@ -420,7 +422,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
                       : 'Translate/replace the text in this image to English (or specify language) matching the exact font and background.'
                   )
                 }
-                title="Edit or translate text embedded inside the image"
+                data-tooltip="Edit or translate text inside the image"
                 className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/[0.05] hover:bg-white/[0.11] text-xs text-white/75 whitespace-nowrap shrink-0"
               >
                 <Languages className="w-3.5 h-3.5" />
@@ -436,6 +438,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
                 setStyleOpen(false);
                 setMentionOpen(false);
               }}
+              data-tooltip="Switch AI model or Coding Agent"
               aria-haspopup="menu"
               aria-expanded={providerOpen}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.05] hover:bg-white/[0.11] text-xs text-white/85 whitespace-nowrap shrink-0"
@@ -450,6 +453,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
             type="button"
             disabled={!canSend || isRunning}
             onClick={onSubmit}
+            data-tooltip="Run edit"
             aria-label="Run edit"
             className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition ${
               canSend && !isRunning

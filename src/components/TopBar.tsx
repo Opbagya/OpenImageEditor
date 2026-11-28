@@ -201,7 +201,8 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             disabled={!canUndo}
             onClick={onUndo}
-            title="Undo (Ctrl/Cmd+Z)"
+            data-tooltip="Undo (Ctrl/Cmd+Z)"
+            aria-label="Undo (Ctrl/Cmd+Z)"
             className="p-1.5 rounded-full text-white/80 hover:bg-white/[0.08] disabled:opacity-30 disabled:pointer-events-none transition"
           >
             <Undo2 className="w-4 h-4" />
@@ -210,7 +211,8 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             disabled={!canRedo}
             onClick={onRedo}
-            title="Redo (Ctrl/Cmd+Shift+Z)"
+            data-tooltip="Redo (Ctrl/Cmd+Shift+Z)"
+            aria-label="Redo (Ctrl/Cmd+Shift+Z)"
             className="p-1.5 rounded-full text-white/80 hover:bg-white/[0.08] disabled:opacity-30 disabled:pointer-events-none transition"
           >
             <Redo2 className="w-4 h-4" />
@@ -221,7 +223,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={() => onZoomChange(Math.max(0.25, +(zoom - 0.15).toFixed(2)))}
-            title="Zoom out"
+            data-tooltip="Zoom out"
+            aria-label="Zoom out"
             className="p-1.5 rounded-full text-white/80 hover:bg-white/[0.08] transition"
           >
             <ZoomOut className="w-4 h-4" />
@@ -229,7 +232,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={() => onZoomChange('fit')}
-            title="Fit to screen"
+            data-tooltip="Fit to screen"
             className="px-2 py-1 rounded-full text-xs font-medium text-white/85 hover:bg-white/[0.08] tabular-nums whitespace-nowrap"
           >
             {zoom === 1 ? 'Fit' : `${Math.round(zoom * 100)}%`}
@@ -237,7 +240,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={() => onZoomChange(Math.min(4, +(zoom + 0.15).toFixed(2)))}
-            title="Zoom in"
+            data-tooltip="Zoom in"
+            aria-label="Zoom in"
             className="p-1.5 rounded-full text-white/80 hover:bg-white/[0.08] transition"
           >
             <ZoomIn className="w-4 h-4" />
@@ -248,6 +252,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={onToggleCrop}
+            data-tooltip="Crop & aspect ratio"
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap transition ${
               activeTool === 'crop'
                 ? 'bg-[#7baaf7]/20 text-[#9dc0fa] border border-[#7baaf7]/40'
@@ -261,6 +266,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={onToggleAdjust}
+            data-tooltip="Brightness, color & transforms"
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap transition ${
               adjustOpen
                 ? 'bg-[#7baaf7]/20 text-[#9dc0fa] border border-[#7baaf7]/40'
@@ -275,7 +281,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             <button
               type="button"
               onClick={onToggleCompare}
-              title="Before / After Split Compare"
+              data-tooltip="Before / After Split Compare"
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap transition ${
                 compareMode
                   ? 'bg-[#7baaf7]/20 text-[#9dc0fa] border border-[#7baaf7]/40'
@@ -293,7 +299,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={onUploadBase}
-            title="Open / Replace base image"
+            data-tooltip="Open / Replace base image"
+            aria-label="Open / Replace base image"
             className="p-2 rounded-full text-white/80 hover:bg-white/[0.08] transition"
           >
             <Plus className="w-4 h-4" />
@@ -301,7 +308,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={onOpenExport}
-            title="Download / Export (PNG, JPEG, WebP, SVG, TIFF, ICO, 2K/4K)"
+            data-tooltip="Download / Export (PNG, JPEG, WebP, SVG, TIFF, ICO, 2K/4K)"
+            aria-label="Download / Export"
             className="p-2 rounded-full text-white/80 hover:bg-white/[0.08] transition"
           >
             <Download className="w-4 h-4" />
@@ -309,7 +317,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={onToggleHistory}
-            title="Version history & layers"
+            data-tooltip="Version history & layers"
+            aria-label="Version history & layers"
             className={`p-2 rounded-full transition ${
               historyOpen ? 'bg-white/[0.12] text-white' : 'text-white/80 hover:bg-white/[0.08]'
             }`}
@@ -319,6 +328,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={onOpenSettings}
+            data-tooltip="API keys & Coding Agents"
             className="flex items-center gap-2 pl-2.5 pr-3 py-1.5 rounded-full bg-[#1e1f20] hover:bg-[#28292a] border border-white/10 text-xs font-medium text-white/90 transition whitespace-nowrap"
           >
             <span

@@ -59,7 +59,8 @@ export const SidePanels: React.FC<SidePanelsProps> = ({
               <button
                 type="button"
                 onClick={() => onChangeAdjustments(DEFAULT_ADJ)}
-                title="Reset sliders"
+                data-tooltip="Reset sliders"
+                aria-label="Reset sliders"
                 className="p-1.5 rounded-lg hover:bg-white/10 text-white/60"
               >
                 <RotateCcw className="w-3.5 h-3.5" />

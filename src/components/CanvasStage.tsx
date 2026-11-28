@@ -546,7 +546,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               <button
                 key={t.id}
                 type="button"
-                title={`${t.label} (${t.shortcut})`}
+                data-tooltip={`${t.label} (${t.shortcut})`}
+                data-tooltip-pos="right"
+                aria-label={`${t.label} (${t.shortcut})`}
                 onClick={() => onSelectTool(t.id)}
                 className={`p-2 rounded-xl transition ${
                   active
@@ -564,7 +566,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               <div className="h-px bg-white/10 my-0.5" />
               <button
                 type="button"
-                title="Clear all circled / selected annotations"
+                data-tooltip="Clear all circled / selected annotations"
+                data-tooltip-pos="right"
+                aria-label="Clear all circled / selected annotations"
                 onClick={onClearRegions}
                 className="p-2 rounded-xl text-rose-300/80 hover:bg-rose-500/15"
               >
@@ -834,7 +838,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                           origH: att.h
                         });
                       }}
-                      title="Drag to resize"
+                      data-tooltip="Drag to resize"
+                      aria-label="Drag to resize"
                       className="absolute -bottom-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#7baaf7] border-2 border-[#131314] cursor-nwse-resize shadow"
                     />
                   </div>
@@ -895,7 +900,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                           onUpdateTextLayer(t.id, { text: nextText.trim() });
                         }
                       }}
-                      title="Edit text"
+                      data-tooltip="Edit text"
                       aria-label={`Edit ${t.text}`}
                       className="p-1 rounded-full text-white/75 hover:bg-white/10 hover:text-white"
                     >
@@ -908,7 +913,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         e.stopPropagation();
                         onDeleteTextLayer(t.id);
                       }}
-                      title="Delete text"
+                      data-tooltip="Delete text"
                       aria-label={`Delete ${t.text}`}
                       className="p-1 rounded-full text-white/75 hover:bg-white/10 hover:text-white"
                     >
@@ -1015,7 +1020,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                           <button
                             type="button"
                             onClick={() => onFlattenAttachment(activeTarget.id)}
-                            title="Composite directly onto image offline"
+                            data-tooltip="Composite directly onto image offline"
                             className="px-2 py-0.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-[10px] text-white/90"
                           >
                             Flatten
@@ -1040,7 +1045,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                             ? onDeleteAttachment(activeTarget.id)
                             : onDeleteRegion(activeTarget.id)
                         }
-                        title="Remove"
+                        data-tooltip="Remove"
+                        aria-label="Remove"
                         className="p-1 rounded-full hover:bg-rose-500/20 text-white/60 hover:text-rose-300"
                       >
                         <Trash2 className="w-3 h-3" />
