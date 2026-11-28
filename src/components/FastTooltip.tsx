@@ -139,7 +139,7 @@ export const FastTooltip: React.FC = () => {
     <div
       role="tooltip"
       style={{ left: tip.x, top: tip.y }}
-      className={`fixed z-[90] ${transformClass} pointer-events-none select-none px-2.5 py-1.5 rounded-xl bg-[#1e1f20]/98 border border-white/15 text-[#e3e3e3] text-[12px] font-medium shadow-2xl whitespace-nowrap backdrop-blur-md`}
+      className={`fixed z-[90] ${transformClass} pointer-events-none select-none w-max max-w-[260px] px-2.5 py-1.5 rounded-xl bg-[#1e1f20]/98 border border-white/15 text-[#e3e3e3] text-[12px] font-medium leading-snug shadow-2xl whitespace-normal backdrop-blur-md`}
     >
       {tip.text}
     </div>

@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
+  HelpCircle,
   KeyRound,
   Terminal,
   X
@@ -23,6 +24,18 @@ interface SettingsModalProps {
   providersState: ProvidersState | null;
   onProvidersUpdated: (next: ProvidersState) => void;
 }
+
+const InfoTip: React.FC<{ text: string; pos?: 'top' | 'bottom' }> = ({ text, pos = 'top' }) => (
+  <span
+    role="img"
+    aria-label={text}
+    data-tooltip={text}
+    data-tooltip-pos={pos}
+    className="inline-flex items-center justify-center w-4 h-4 rounded-full text-white/45 hover:text-[#9dc0fa] hover:bg-white/[0.08] cursor-help transition shrink-0 align-middle"
+  >
+    <HelpCircle className="w-3.5 h-3.5" />
+  </span>
+);
 
 const DEFAULT_AGENTS = [
   {
@@ -325,7 +338,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3">
                       <div>
-                        <label className="block text-[11px] text-white/55 mb-1">API Key</label>
+                        <label className="flex items-center gap-1.5 text-[11px] text-white/55 mb-1">
+                          <span>API Key</span>
+                          <InfoTip text="Like a secret arcade token! Paste your key here so the AI knows it's you — and bills your account, not ours (we're just a humble free editor)." />
+                        </label>
                         <input
                           type="password"
                           autoComplete="off"
@@ -340,7 +356,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </div>
 
                       <div>
-                        <label className="block text-[11px] text-white/55 mb-1">Model</label>
+                        <label className="flex items-center gap-1.5 text-[11px] text-white/55 mb-1">
+                          <span>Model</span>
+                          <InfoTip text="Pick the AI's brain! Big models draw fancier details; 'flash' or 'lite' ones are tiny speedy racers." />
+                        </label>
                         <select
                           value={modelVal}
                           onChange={async (e) => {
@@ -373,6 +392,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           type="button"
                           disabled={testingId === p.id}
                           onClick={() => handleTest(p.id)}
+                          data-tooltip="Politely pokes the AI server to ask 'hey, does this key work?' — zero pictures made, zero credits spent."
                           className="px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-xs text-white/80 disabled:opacity-50"
                         >
                           {testingId === p.id ? 'Checking...' : 'Test'}
@@ -408,7 +428,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <KeyRound className="w-4 h-4 text-white/80" />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-sm font-semibold text-[#e3e3e3]">Your own key</div>
+                      <div className="flex items-center gap-1.5 text-sm font-semibold text-[#e3e3e3]">
+                        <span>Your own key</span>
+                        <InfoTip text="Like a universal travel adapter for AI! Plug in OpenRouter, a local AI on your Mac, or any custom AI server." />
+                      </div>
                       <div className="text-xs text-white/55 truncate">
                         {ck.configured
                           ? `${ck.name || ck.model}${ck.last4 ? ` · ••••${ck.last4}` : ''}`
@@ -459,7 +482,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-1.5 sm:gap-3">
-                      <label className="text-xs text-white/70">API format</label>
+                      <label className="flex items-center gap-1.5 text-xs text-white/70">
+                        <span>API format</span>
+                        <InfoTip text="Every AI speaks a slightly different dialect (OpenAI, Claude, Gemini). Pick the language your server speaks so they don't awkwardly stare at each other." />
+                      </label>
                       <select
                         value={customFormat}
                         onChange={(e) => {
@@ -478,7 +504,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-1.5 sm:gap-3">
-                      <label className="text-xs text-white/70">Address</label>
+                      <label className="flex items-center gap-1.5 text-xs text-white/70">
+                        <span>Address</span>
+                        <InfoTip text="The AI server's web address — basically the street address where we mail your picture request." />
+                      </label>
                       <input
                         type="url"
                         placeholder="https://api.openai.com/v1"
@@ -489,7 +518,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-1.5 sm:gap-3">
-                      <label className="text-xs text-white/70">Model</label>
+                      <label className="flex items-center gap-1.5 text-xs text-white/70">
+                        <span>Model</span>
+                        <InfoTip text="The exact nickname of the AI model you want to use — copy it straight from your provider's docs so there are no typos." />
+                      </label>
                       <input
                         type="text"
                         placeholder="The model's name, as the service names it"
@@ -500,7 +532,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-1.5 sm:gap-3">
-                      <label className="text-xs text-white/70">API key</label>
+                      <label className="flex items-center gap-1.5 text-xs text-white/70">
+                        <span>API key</span>
+                        <InfoTip text="Your secret password for this custom server. Stays right here on your device, promise." />
+                      </label>
                       <input
                         type="password"
                         autoComplete="off"
@@ -553,7 +588,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {tab === 'agents' && (
             <div className="space-y-3">
               <div className="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-3.5 text-xs text-white/75 leading-relaxed space-y-1">
-                <div className="font-semibold text-white">Why use a Coding Agent?</div>
+                <div className="flex items-center gap-1.5 font-semibold text-white">
+                  <span>Why use a Coding Agent? (Do Step 1, then Step 2)</span>
+                  <InfoTip
+                    pos="bottom"
+                    text="Instead of paying per picture with an API key, a coding agent already living on your computer (like Antigravity) does the heavy lifting and drops the result straight onto your canvas!"
+                  />
+                </div>
                 <p>
                   Using a key in <strong>AI Keys</strong> calls Gemini or OpenAI directly with your own API billing.
                   Using a <strong>Coding Agent</strong> (like Antigravity or Claude Code on your computer) lets that agent create/edit images for you directly and send updates live to this screen without using your personal API quota.
@@ -589,23 +630,40 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       {ag.command}
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => copyText(ag.id + '-cmd', ag.command)}
-                        className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-xs text-white"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                        {copiedId === ag.id + '-cmd' ? 'Copied' : 'Copy Cmd'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => copyText(ag.id + '-prompt', ag.prompt)}
-                        className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-[#7baaf7]/20 hover:bg-[#7baaf7]/30 text-xs text-[#9dc0fa]"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                        {copiedId === ag.id + '-prompt' ? 'Copied' : 'Copy Prompt'}
-                      </button>
+                    <div className="space-y-2 pt-0.5">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => copyText(ag.id + '-cmd', ag.command)}
+                          className="flex-1 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-xs text-white transition"
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span className="w-4 h-4 rounded-full bg-white/15 text-[10px] font-bold flex items-center justify-center shrink-0">1</span>
+                            <span className="truncate font-medium">
+                              {copiedId === ag.id + '-cmd' ? 'Copied command!' : 'Copy Cmd · Run in Terminal'}
+                            </span>
+                          </span>
+                          <Copy className="w-3.5 h-3.5 shrink-0 text-white/60" />
+                        </button>
+                        <InfoTip text="Step 1: Paste this spell in Terminal inside your folder. It builds a tiny tunnel so your agent can drop pictures straight onto your canvas." />
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => copyText(ag.id + '-prompt', ag.prompt)}
+                          className="flex-1 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#7baaf7]/18 hover:bg-[#7baaf7]/28 border border-[#7baaf7]/25 text-xs text-[#9dc0fa] transition"
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span className="w-4 h-4 rounded-full bg-[#7baaf7]/30 text-[#9dc0fa] text-[10px] font-bold flex items-center justify-center shrink-0">2</span>
+                            <span className="truncate font-medium">
+                              {copiedId === ag.id + '-prompt' ? 'Copied prompt!' : 'Copy Prompt · Paste in Agent'}
+                            </span>
+                          </span>
+                          <Copy className="w-3.5 h-3.5 shrink-0 text-[#9dc0fa]/75" />
+                        </button>
+                        <InfoTip text="Step 2: Paste this into Antigravity (or Claude Code) so it wakes up and reads the rulebook. Step 1 plugs in the walkie-talkie; Step 2 says 'Hey, over!'" />
+                      </div>
                     </div>
                   </div>
                 ))}
