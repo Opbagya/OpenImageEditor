@@ -372,7 +372,30 @@ export function App() {
           }
         }
       } catch {
-        // Fallback to Image() element loader
+        // Fallback to server proxy or Image() element loader
+      }
+
+      // 2b. If local desktop server is running, proxy the image server-side (bypasses CORS so canvas never taints)
+      if (serverAvailable) {
+        try {
+          const proxyRes = await fetch('/api/proxy-image', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url })
+          });
+          if (proxyRes.ok) {
+            const proxyData = await proxyRes.json();
+            if (proxyData?.dataUrl) {
+              const img = new Image();
+              img.onload = () => applyImageToProject(proxyData.dataUrl, img.naturalWidth, img.naturalHeight);
+              img.onerror = () => applyImageToProject(proxyData.dataUrl, 1024, 1024);
+              img.src = proxyData.dataUrl;
+              return;
+            }
+          }
+        } catch {
+          // Fall through to CORS Image loader
+        }
       }
 
       // 3. Fallback: Load via Image element with crossOrigin='anonymous' and no-referrer
@@ -392,23 +415,13 @@ export function App() {
             return;
           }
         } catch {
-          // If canvas tainted, use url directly
+          // Canvas tainted
         }
-        applyImageToProject(url, imgWithCors.naturalWidth || 1024, imgWithCors.naturalHeight || 1024);
+        showToast('Site blocked direct drag — right-click "Copy image" and press Cmd/Ctrl+V!', 'error');
       };
 
       imgWithCors.onerror = () => {
-        // 4. Fallback without crossOrigin (for servers that reject CORS but allow standard direct image display)
-        const plainImg = new Image();
-        plainImg.referrerPolicy = 'no-referrer';
-        plainImg.onload = () => {
-          applyImageToProject(url, plainImg.naturalWidth || 1024, plainImg.naturalHeight || 1024);
-        };
-        plainImg.onerror = () => {
-          // Last resort: pass URL with no-referrer
-          applyImageToProject(url, 1024, 1024);
-        };
-        plainImg.src = url;
+        showToast('Site blocked direct drag — right-click "Copy image" and press Cmd/Ctrl+V!', 'error');
       };
 
       imgWithCors.src = url;

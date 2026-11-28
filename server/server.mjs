@@ -376,6 +376,31 @@ export async function startStudioServer({ projectDir, port = 4319, lan = false }
         }
       }
 
+      if (url.pathname === '/api/proxy-image' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const targetUrl = String(body.url || '').trim();
+        if (!/^https?:\/\//i.test(targetUrl)) {
+          return sendJson(res, 400, { error: 'Invalid image URL' });
+        }
+        try {
+          const upstream = await fetch(targetUrl, {
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+              'Accept': 'image/*,*/*;q=0.8'
+            }
+          });
+          if (!upstream.ok) {
+            return sendJson(res, 502, { error: `Upstream returned ${upstream.status}` });
+          }
+          const ct = (upstream.headers.get('content-type') || 'image/jpeg').split(';')[0].trim();
+          const mime = ct.startsWith('image/') ? ct : 'image/jpeg';
+          const buf = Buffer.from(await upstream.arrayBuffer());
+          return sendJson(res, 200, { dataUrl: `data:${mime};base64,${buf.toString('base64')}` });
+        } catch (err) {
+          return sendJson(res, 502, { error: err?.message || 'Failed to fetch image' });
+        }
+      }
+
       if (url.pathname === '/api/convert/heic' && req.method === 'POST') {
         const body = await readJsonBody(req);
         const match = String(body.dataUrl || '').match(/^data:[^;]+;base64,(.+)$/);

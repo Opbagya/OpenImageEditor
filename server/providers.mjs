@@ -392,7 +392,7 @@ export async function detectObjectsJob({ providerId, baseImageDataUrl }) {
 
   if (effectiveId === 'google' || (effectiveId === 'custom' && cfg.customKey?.format === 'google-gemini')) {
     const addr = effectiveId === 'custom' ? String(cfg.customKey?.address || '').replace(/\/$/, '') : 'https://generativelanguage.googleapis.com/v1beta';
-    const model = effectiveId === 'custom' ? cfg.customKey?.model || 'gemini-2.5-flash' : 'gemini-2.5-flash';
+    const model = effectiveId === 'custom' ? cfg.customKey?.model || 'gemini-3.8-flash' : 'gemini-3.8-flash';
     const res = await fetch(`${addr}/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },

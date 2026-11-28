@@ -830,7 +830,7 @@ export async function detectObjectsWithAi(
 
   if (effectiveId === 'google' || (effectiveId === 'custom' && raw.customKey?.format === 'google-gemini')) {
     const addr = effectiveId === 'custom' ? String(raw.customKey?.address || '').replace(/\/$/, '') : 'https://generativelanguage.googleapis.com/v1beta';
-    const model = effectiveId === 'custom' ? raw.customKey?.model || 'gemini-2.5-flash' : 'gemini-2.5-flash';
+    const model = effectiveId === 'custom' ? raw.customKey?.model || 'gemini-3.8-flash' : 'gemini-3.8-flash';
     const res = await fetch(`${addr}/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
