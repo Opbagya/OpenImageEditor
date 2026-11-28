@@ -25,6 +25,39 @@ await cp(join(root, 'start-mac-linux.command'), join(tmpDir, 'mac', 'start-mac-l
 await cp(join(root, 'start-windows.bat'), join(tmpDir, 'win', 'start-windows.bat'));
 await cp(join(root, 'dist'), join(tmpDir, 'web'), { recursive: true });
 
+// Create native double-clickable OpenImageEditor.app bundle for macOS
+const macAppDir = join(tmpDir, 'mac', 'OpenImageEditor.app', 'Contents');
+await mkdir(join(macAppDir, 'MacOS'), { recursive: true });
+await mkdir(join(macAppDir, 'Resources'), { recursive: true });
+const plist = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleExecutable</key>
+    <string>OpenImageEditor</string>
+    <key>CFBundleIdentifier</key>
+    <string>org.openimageeditor.app</string>
+    <key>CFBundleName</key>
+    <string>OpenImageEditor</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0.0</string>
+</dict>
+</plist>
+`;
+await writeFile(join(macAppDir, 'Info.plist'), plist, 'utf8');
+
+const appScript = `#!/usr/bin/env bash
+DIR="$( cd "$( dirname "\${BASH_SOURCE[0]}" )" && pwd )"
+ROOT_DIR="$(dirname "$(dirname "$(dirname "$DIR")")")"
+cd "$ROOT_DIR" || cd "$DIR"
+exec ./start-mac-linux.command
+`;
+await writeFile(join(macAppDir, 'MacOS', 'OpenImageEditor'), appScript, 'utf8');
+await execFileAsync('chmod', ['+x', join(macAppDir, 'MacOS', 'OpenImageEditor')]);
+await execFileAsync('chmod', ['+x', join(tmpDir, 'mac', 'start-mac-linux.command')]);
+
 const bundles = [
   { key: 'mac', dir: join(tmpDir, 'mac'), out: join(downloadsDir, 'OpenImageEditor-mac-arm64.zip'), name: 'OpenImageEditor-mac-arm64.zip' },
   { key: 'win', dir: join(tmpDir, 'win'), out: join(downloadsDir, 'OpenImageEditor-win-x64.zip'), name: 'OpenImageEditor-win-x64.zip' },

@@ -5,7 +5,7 @@ import { PromptBar } from './components/PromptBar';
 import { SettingsModal, DEFAULT_AGENTS } from './components/SettingsModal';
 import { WelcomeSetupModal } from './components/WelcomeSetupModal';
 import { ExportModal } from './components/ExportModal';
-import { OnlineSearchModal, cleanImageUrl, type OnlineSource } from './components/OnlineSearchModal';
+import { OnlineSearchModal, cleanImageUrl, openFloatingTab, type OnlineSource } from './components/OnlineSearchModal';
 import { SidePanels } from './components/SidePanels';
 import { FastTooltip } from './components/FastTooltip';
 import type {
@@ -832,11 +832,16 @@ export function App() {
         onOpenOnlineSearch={(src) => {
           setAdjustOpen(false);
           setHistoryOpen(false);
-          if (onlineSearchOpen && onlineSearchSource === src) {
-            setOnlineSearchOpen(false);
-          } else {
-            setOnlineSearchSource(src);
+          setOnlineSearchSource(src);
+          // 1. Immediately open authentic live companion tab / mini window
+          const popup = openFloatingTab(src);
+          const brandName = src === 'pinterest' ? 'Pinterest' : src === 'google' ? 'Google Images' : 'Pexels';
+          if (!popup || popup.closed || typeof popup.closed === 'undefined') {
+            // If browser blocked popup window, open the in-app modal as a 1-click launchpad
             setOnlineSearchOpen(true);
+            showToast(`Click Launch below to open live ${brandName} tab`, 'info');
+          } else {
+            showToast(`Opened live ${brandName} tab! Drag photos directly onto canvas.`, 'info');
           }
         }}
         serverAvailable={serverAvailable}

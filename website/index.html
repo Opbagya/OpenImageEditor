@@ -242,26 +242,26 @@
         </div>
 
         <div class="os-grid">
-          <!-- Mac Apple Silicon -->
+          <!-- Mac Apple Silicon & Intel -->
           <article class="os-card" data-os-card="mac">
             <div class="os-top">
               <div class="os-title">
                 <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                   <path d="M16.37 12.6c-.02-2.3 1.88-3.4 1.97-3.46-1.07-1.57-2.74-1.79-3.33-1.81-1.42-.14-2.77.84-3.49.84-.72 0-1.83-.82-3.01-.8-1.55.02-2.98.9-3.78 2.29-1.61 2.8-.41 6.94 1.16 9.2.77 1.11 1.68 2.36 2.88 2.31 1.16-.05 1.59-.75 2.99-.75 1.39 0 1.79.75 3.01.72 1.24-.02 2.03-1.13 2.79-2.25.88-1.29 1.24-2.54 1.26-2.6-.03-.01-2.42-.93-2.45-3.69ZM14.07 5.85c.64-.77 1.07-1.85.95-2.92-.92.04-2.03.61-2.69 1.38-.59.68-1.11 1.78-.97 2.83 1.02.08 2.07-.52 2.71-1.29Z" />
                 </svg>
-                <span>Mac (Apple Silicon)</span>
+                <span>Mac (MacBook / iMac / Mac mini)</span>
               </div>
-              <span class="os-badge">M1 / M2 / M3 / M4</span>
+              <span class="os-badge">M1 / M2 / M3 / M4 / Intel</span>
             </div>
-            <p class="os-desc">Install in 1 click through Safari or Chrome/Brave with zero Apple Gatekeeper popups — or run locally with Coding Agents.</p>
+            <p class="os-desc">Direct download for Mac. Starts the local engine and opens the canvas immediately — terminal connects automatically in the background!</p>
             <ol class="os-steps">
-              <li>Click <strong>Open Mac App</strong> (Safari: <code>File &rarr; Add to Dock</code>, or Brave/Chrome: <strong>Install app</strong>).</li>
-              <li>Want Antigravity / Coding Agents? Run <code>npx -y github:Opbagya/OpenImageEditor open</code>.</li>
+              <li>Click <strong>Download Mac App</strong> below.</li>
+              <li>Extract the zip and double-click <code>OpenImageEditor.app</code> (or <code>start-mac-linux.command</code>) to start editing. Zero terminal typing needed!</li>
             </ol>
             <div class="hash-box" data-hash="mac">SHA-256: generating...</div>
             <div class="os-actions">
-              <a class="btn small solid" href="./studio/?install=1">Open Mac App</a>
-              <a class="btn small" href="https://github.com/Opbagya/OpenImageEditor/releases/latest/download/OpenImageEditor-mac-arm64.zip">Portable .zip</a>
+              <a class="btn small solid" href="./downloads/OpenImageEditor-mac-arm64.zip" download>Download Mac App (.zip)</a>
+              <a class="btn small" href="./studio/">Run in Browser</a>
             </div>
           </article>
 
@@ -276,15 +276,15 @@
               </div>
               <span class="os-badge">Windows 10 / 11</span>
             </div>
-            <p class="os-desc">Installs straight into your Start Menu &amp; Desktop in one click via Edge or Chrome — no zip files or terminal setup needed.</p>
+            <p class="os-desc">Direct download for Windows PC. Launches locally with full offline tools and Coding Agent integration.</p>
             <ol class="os-steps">
-              <li>Click <strong>Install Windows App</strong> below in Chrome or Edge.</li>
-              <li>Or download the <strong>Portable .zip</strong> and double-click <code>start-windows.bat</code>.</li>
+              <li>Click <strong>Download Windows App</strong> below.</li>
+              <li>Extract the zip and double-click <code>start-windows.bat</code> to open the canvas.</li>
             </ol>
             <div class="hash-box" data-hash="win">SHA-256: generating...</div>
             <div class="os-actions">
-              <a class="btn small solid" href="./studio/?install=1">Install Windows App</a>
-              <a class="btn small" href="https://github.com/Opbagya/OpenImageEditor/releases/latest/download/OpenImageEditor-win-x64.zip">Portable .zip</a>
+              <a class="btn small solid" href="./downloads/OpenImageEditor-win-x64.zip" download>Download Windows App (.zip)</a>
+              <a class="btn small" href="./studio/">Run in Browser</a>
             </div>
           </article>
 
@@ -300,15 +300,15 @@
               </div>
               <span class="os-badge">Safe Offline App</span>
             </div>
-            <p class="os-desc">Installs safely straight from Safari with zero untrusted profiles, works offline, or pairs with your PC over Wi-Fi.</p>
+            <p class="os-desc">Installs directly from Safari to your Home Screen with zero App Store accounts, or download the offline archive.</p>
             <ol class="os-steps">
-              <li>Tap <strong>Open iOS App</strong> below in Safari.</li>
-              <li>Tap the <strong>Share</strong> icon, then <strong>Add to Home Screen</strong>.</li>
+              <li>Tap <strong>Install iOS App</strong> below in Safari.</li>
+              <li>Tap the <strong>Share</strong> button, then select <strong>Add to Home Screen</strong>.</li>
             </ol>
             <div class="hash-box" data-hash="web">Offline Bundle SHA-256: e302da006b54...26ffe80</div>
             <div class="os-actions">
-              <a class="btn small solid" href="./studio/">Open iOS App</a>
-              <a class="btn small" href="https://github.com/Opbagya/OpenImageEditor/releases/latest/download/OpenImageEditor-offline-webapp.zip">Offline Bundle .zip</a>
+              <a class="btn small solid" href="./studio/">Install iOS App</a>
+              <a class="btn small" href="./downloads/OpenImageEditor-offline-webapp.zip" download>Offline Bundle (.zip)</a>
             </div>
           </article>
 
@@ -324,15 +324,15 @@
               </div>
               <span class="os-badge">Safe Offline App</span>
             </div>
-            <p class="os-desc">Install cleanly from Chrome without risky unknown APK files, or download the signed GitHub offline package.</p>
+            <p class="os-desc">Install safely from Chrome to your home screen without risky unknown APKs, or download the portable bundle.</p>
             <ol class="os-steps">
-              <li>Tap <strong>Open Android App</strong> in Chrome.</li>
+              <li>Tap <strong>Install Android App</strong> in Chrome.</li>
               <li>Tap <strong>Menu &rarr; Install app</strong> to keep it offline on your home screen.</li>
             </ol>
             <div class="hash-box" data-hash="web">Offline Bundle SHA-256: e302da006b54...26ffe80</div>
             <div class="os-actions">
-              <a class="btn small solid" href="./studio/">Open Android App</a>
-              <a class="btn small" href="https://github.com/Opbagya/OpenImageEditor/releases/latest/download/OpenImageEditor-offline-webapp.zip">Offline Bundle .zip</a>
+              <a class="btn small solid" href="./studio/">Install Android App</a>
+              <a class="btn small" href="./downloads/OpenImageEditor-offline-webapp.zip" download>Offline Bundle (.zip)</a>
             </div>
           </article>
         </div>

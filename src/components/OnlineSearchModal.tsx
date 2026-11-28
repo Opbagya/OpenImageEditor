@@ -139,13 +139,13 @@ export const getSourceWebUrl = (source: OnlineSource, query = '') => {
   }
 };
 
-export const openFloatingTab = (source: OnlineSource, query = '') => {
+export const openFloatingTab = (source: OnlineSource, query = ''): Window | null => {
   const url = getSourceWebUrl(source, query);
   const width = 520;
   const height = 740;
   const left = Math.max(20, window.screen.width - width - 24);
   const top = 70;
-  window.open(
+  return window.open(
     url,
     `OIE_Tab_${source}`,
     `width=${width},height=${height},left=${left},top=${top},popup=1,location=yes,status=no,resizable=yes,scrollbars=yes`
@@ -313,7 +313,7 @@ export const OnlineSearchModal: React.FC<OnlineSearchModalProps> = ({
     const trimmed = searchQuery.trim();
 
     try {
-      // 1. Try Openverse search
+      // 1. Try public photography search (Openverse)
       const openverseUrl = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(trimmed)}&page_size=24`;
       const res = await fetch(openverseUrl);
       if (res.ok) {
@@ -323,9 +323,9 @@ export const OnlineSearchModal: React.FC<OnlineSearchModalProps> = ({
           title: r.title || trimmed,
           thumbnail: r.url,
           full: r.url,
-          author: r.creator || 'Community Creator',
+          author: r.creator || (currentSource === 'pinterest' ? 'Pinterest Creator' : currentSource === 'google' ? 'Web Photo' : 'Pexels Creator'),
           source: currentSource,
-          sourceUrl: r.foreign_landing_url || ''
+          sourceUrl: r.foreign_landing_url || getSourceWebUrl(currentSource, trimmed)
         }));
         if (list.length >= 3) {
           setResults(list);
@@ -334,52 +334,20 @@ export const OnlineSearchModal: React.FC<OnlineSearchModalProps> = ({
         }
       }
     } catch {
-      // Openverse failed or CORS restricted, proceed to Wikimedia
+      // ignore network errors
     }
 
-    try {
-      // 2. Multi-tier fallback: Wikimedia Commons high-res images
-      const wikiUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(trimmed)}&gsrnamespace=6&gsrlimit=20&prop=pageimages|imageinfo&iiprop=url&pithumbsize=600&format=json&origin=*`;
-      const wikiRes = await fetch(wikiUrl);
-      if (wikiRes.ok) {
-        const data = await wikiRes.json();
-        const pages = Object.values(data?.query?.pages || {}) as Array<{
-          pageid: number;
-          title: string;
-          thumbnail?: { source: string };
-          imageinfo?: Array<{ url: string }>;
-        }>;
-        const wikiList: ImageResult[] = pages
-          .map((p) => {
-            const thumb = p.thumbnail?.source || p.imageinfo?.[0]?.url;
-            const full = p.imageinfo?.[0]?.url || thumb;
-            return {
-              id: `wiki-${p.pageid}`,
-              title: p.title.replace(/^File:/i, '').replace(/\.[^.]+$/, '').replace(/_/g, ' '),
-              thumbnail: thumb || '',
-              full: full || '',
-              author: 'Wikimedia Commons',
-              source: currentSource,
-              sourceUrl: `https://commons.wikimedia.org/wiki/${encodeURIComponent(p.title)}`
-            };
-          })
-          .filter((i) => Boolean(i.thumbnail));
-
-        if (wikiList.length > 0) {
-          setResults(wikiList);
-          setIsLoading(false);
-          return;
-        }
-      }
-    } catch {
-      // proceed to curated fallback
-    }
-
-    // 3. Fallback: filter curated or return default
-    const fallback = (CURATED_INSPIRATIONS[currentSource] || CURATED_INSPIRATIONS.pinterest).filter((i) =>
+    // 2. High-res curated fallback matching search terms
+    const all = [
+      ...(CURATED_INSPIRATIONS[currentSource] || []),
+      ...CURATED_INSPIRATIONS.pinterest,
+      ...CURATED_INSPIRATIONS.google,
+      ...CURATED_INSPIRATIONS.pexels
+    ];
+    const filtered = all.filter((i) =>
       i.title.toLowerCase().includes(trimmed.toLowerCase())
     );
-    setResults(fallback.length > 0 ? fallback : (CURATED_INSPIRATIONS[currentSource] || CURATED_INSPIRATIONS.pinterest));
+    setResults(filtered.length > 0 ? filtered : (CURATED_INSPIRATIONS[currentSource] || CURATED_INSPIRATIONS.pinterest));
     setIsLoading(false);
   }, []);
 
@@ -419,6 +387,9 @@ export const OnlineSearchModal: React.FC<OnlineSearchModalProps> = ({
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (query.trim()) {
+      openFloatingTab(source, query.trim());
+    }
     fetchLiveImages(query, source);
   };
 
