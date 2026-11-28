@@ -972,6 +972,19 @@ export function App() {
           />
 
           <PromptBar
+            onOpenOnlineSearch={(src) => {
+              setAdjustOpen(false);
+              setHistoryOpen(false);
+              setOnlineSearchSource(src);
+              const popup = openFloatingTab(src);
+              const brandName = src === 'pinterest' ? 'Pinterest' : src === 'google' ? 'Google Images' : 'Pexels';
+              if (!popup || popup.closed || typeof popup.closed === 'undefined') {
+                setOnlineSearchOpen(true);
+                showToast(`Click Launch below to open live ${brandName} tab`, 'info');
+              } else {
+                showToast(`Opened live ${brandName} tab! Drag photos directly onto canvas.`, 'info');
+              }
+            }}
             prompt={prompt}
             onChangePrompt={setPrompt}
             attachments={project.attachments}

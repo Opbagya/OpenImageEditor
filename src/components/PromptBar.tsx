@@ -11,6 +11,7 @@ import {
   Layers
 } from 'lucide-react';
 import type { AgentInfo, AttachmentItem, CustomKeyConfig, EditRegion, ProviderInfo, QueuedEdit, ToolMode } from '../types';
+import { PinterestLogo, GoogleLogo, PexelsLogo } from './OnlineSearchModal';
 
 interface PromptBarProps {
   prompt: string;
@@ -39,6 +40,7 @@ interface PromptBarProps {
   variants: string[];
   onPickVariant: (dataUrl: string) => void;
   hasBaseImage: boolean;
+  onOpenOnlineSearch?: (source: 'pinterest' | 'google' | 'pexels') => void;
 }
 
 export const PromptBar: React.FC<PromptBarProps> = ({
@@ -67,7 +69,8 @@ export const PromptBar: React.FC<PromptBarProps> = ({
   onOpenSettings,
   variants,
   onPickVariant,
-  hasBaseImage
+  hasBaseImage,
+  onOpenOnlineSearch
 }) => {
   const [providerOpen, setProviderOpen] = useState(false);
   const [mentionOpen, setMentionOpen] = useState(false);
@@ -467,6 +470,39 @@ export const PromptBar: React.FC<PromptBarProps> = ({
               <span>{activeLabel}</span>
               <ChevronDown className="w-3.5 h-3.5 text-white/60" />
             </button>
+
+            {/* Online Photos & Inspiration: Pinterest, Google, Pexels */}
+            {onOpenOnlineSearch && (
+              <div className="flex items-center gap-1 px-1.5 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onOpenOnlineSearch('pinterest')}
+                  data-tooltip="Pinterest Inspiration Tab"
+                  aria-label="Pinterest"
+                  className="w-5 h-5 rounded-full flex items-center justify-center transition hover:scale-110 active:scale-95 cursor-pointer overflow-hidden hover:brightness-110"
+                >
+                  <PinterestLogo className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenOnlineSearch('google')}
+                  data-tooltip="Google Images Tab"
+                  aria-label="Google Images"
+                  className="w-5 h-5 rounded-full bg-white/95 flex items-center justify-center transition hover:scale-110 active:scale-95 cursor-pointer p-0.5 hover:brightness-105"
+                >
+                  <GoogleLogo className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenOnlineSearch('pexels')}
+                  data-tooltip="Pexels Stock Photos Tab"
+                  aria-label="Pexels"
+                  className="w-5 h-5 rounded-full flex items-center justify-center transition hover:scale-110 active:scale-95 cursor-pointer overflow-hidden hover:brightness-110"
+                >
+                  <PexelsLogo className="w-4 h-4" />
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Send / Execute Queue Button */}
