@@ -336,7 +336,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <div>
                         <label className="flex items-center gap-1.5 text-[11px] text-white/55 mb-1">
                           <span>API Key</span>
-                          <InfoTip text="Like a secret arcade token! Paste your key here so the AI knows it's you — and bills your account, not ours (we're just a humble free editor)." />
+                          <InfoTip text="Like a secret arcade token! Paste your personal key here so the AI knows it's your account." />
                         </label>
                         <input
                           type="password"

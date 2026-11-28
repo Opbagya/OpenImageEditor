@@ -1,4 +1,4 @@
-const CACHE_NAME = 'openimageeditor-v2';
+const CACHE_NAME = 'openimageeditor-v3';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
