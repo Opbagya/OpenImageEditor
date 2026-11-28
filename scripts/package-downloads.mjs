@@ -35,6 +35,7 @@ for (const item of sharedItems) {
   await cp(join(root, item), join(macAppDir, 'Resources', item), { recursive: true });
 }
 await cp(join(root, 'start-mac-linux.command'), join(macAppDir, 'Resources', 'start-mac-linux.command'));
+await cp(join(root, 'resources', 'AppIcon.icns'), join(macAppDir, 'Resources', 'AppIcon.icns'));
 
 const plist = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -46,10 +47,20 @@ const plist = `<?xml version="1.0" encoding="UTF-8"?>
     <string>org.openimageeditor.app</string>
     <key>CFBundleName</key>
     <string>OpenImageEditor</string>
+    <key>CFBundleDisplayName</key>
+    <string>OpenImageEditor</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
     <string>1.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>1.0.0</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>11.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
 </dict>
 </plist>
 `;

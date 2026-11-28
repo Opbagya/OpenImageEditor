@@ -31,6 +31,14 @@
 /config.js
   Cache-Control: public, max-age=300
 
+/install.sh
+  Cache-Control: public, max-age=300
+  Content-Type: text/plain; charset=utf-8
+
+/install.ps1
+  Cache-Control: public, max-age=300
+  Content-Type: text/plain; charset=utf-8
+
 /downloads/*
   Cache-Control: public, max-age=3600
   Content-Disposition: attachment

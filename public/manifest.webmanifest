@@ -2,7 +2,7 @@
   "name": "OpenImageEditor",
   "short_name": "OpenImageEditor",
   "description": "Offline-first, BYOK & coding-agent powered precision image editor",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#131314",

@@ -22,6 +22,7 @@
   <meta name="description" content="Circle anything to edit it, drop photos right onto your canvas as @image1, and use your own AI keys or coding agent offline on Windows, Mac, iOS, and Android." />
   <link rel="preload" href="./images/hero-studio.webp" as="image" type="image/webp" />
   <link rel="icon" href="./icon.svg?v=3" type="image/svg+xml" />
+  <link rel="manifest" href="./studio/manifest.webmanifest" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -58,8 +59,7 @@
           <span>GitHub</span>
         </a>
 
-        <a class="btn small" href="./studio/">Open Web App</a>
-        <a class="btn small solid" href="#downloads">Download</a>
+        <a class="btn small solid" href="./studio/">Open Web App</a>
       </div>
     </div>
   </header>
@@ -259,17 +259,16 @@
               </div>
               <span class="os-badge">M1 / M2 / M3 / M4 / Intel</span>
             </div>
-            <p class="os-desc">Native Mac download. Drag to your Applications folder and click to launch — terminal and Coding Agents connect automatically in the background!</p>
+            <p class="os-desc">One-line Terminal install. Automatically places <strong>OpenImageEditor.app</strong> in Applications with zero Gatekeeper popups and opens the canvas.</p>
+            <div class="cmd-copy-box" data-copy-wrap>
+              <code>curl -fsSL https://openimageeditor.onkars.workers.dev/install.sh | bash</code>
+              <button class="copy-pill" type="button" data-copy-value="curl -fsSL https://openimageeditor.onkars.workers.dev/install.sh | bash">Copy</button>
+            </div>
             <ol class="os-steps">
-              <li>Click <strong>Download Mac App (.dmg)</strong> below.</li>
-              <li>Open the downloaded disk image, drag <strong>OpenImageEditor.app</strong> to Applications, and double-click to run. Zero terminal typing needed!</li>
+              <li>Click <strong>Copy</strong> above and paste into <strong>Terminal</strong>.</li>
+              <li>Wait a few seconds — it installs to Applications and launches automatically.</li>
             </ol>
             <div class="hash-box" data-hash="mac">SHA-256: generating...</div>
-            <div class="os-actions">
-              <a class="btn small solid" href="./downloads/OpenImageEditor-mac-arm64.dmg" download>Download Mac App (.dmg)</a>
-              <a class="btn small" href="./downloads/OpenImageEditor-mac-arm64.zip" download>Portable .zip</a>
-              <a class="btn small" href="./studio/">Web Studio</a>
-            </div>
           </article>
 
           <!-- Windows -->
@@ -283,15 +282,15 @@
               </div>
               <span class="os-badge">Windows 10 / 11</span>
             </div>
-            <p class="os-desc">Direct download for Windows PC. Launches Local Studio with sealed API keys and Coding Agent integration.</p>
-            <ol class="os-steps">
-              <li>Click <strong>Download Windows App</strong> below.</li>
-              <li>Extract the zip and double-click <code>start-windows.bat</code> to open the canvas.</li>
-            </ol>
+            <p class="os-desc">Install in one PowerShell command (creates a Desktop shortcut &amp; launches) or download the portable zip bundle.</p>
+            <div class="cmd-copy-box" data-copy-wrap>
+              <code>irm https://openimageeditor.onkars.workers.dev/install.ps1 | iex</code>
+              <button class="copy-pill" type="button" data-copy-value="irm https://openimageeditor.onkars.workers.dev/install.ps1 | iex">Copy</button>
+            </div>
             <div class="hash-box" data-hash="win">SHA-256: generating...</div>
             <div class="os-actions">
-              <a class="btn small solid" href="./downloads/OpenImageEditor-win-x64.zip" download>Download Windows App (.zip)</a>
-              <a class="btn small" href="./studio/">Run in Browser</a>
+              <a class="btn small solid" href="./downloads/OpenImageEditor-win-x64.zip" download>Download Windows (.zip)</a>
+              <a class="btn small" href="./studio/">Web Studio</a>
             </div>
           </article>
 
@@ -307,15 +306,15 @@
               </div>
               <span class="os-badge">Safe Offline App</span>
             </div>
-            <p class="os-desc">Installs directly from Safari to your Home Screen with zero App Store accounts, or download the offline archive.</p>
+            <p class="os-desc">Installs directly from Safari to your Home Screen as a standalone app shortcut with zero App Store accounts.</p>
             <ol class="os-steps">
-              <li>Tap <strong>Install iOS App</strong> below in Safari.</li>
-              <li>Tap the <strong>Share</strong> button, then select <strong>Add to Home Screen</strong>.</li>
+              <li>Tap <strong>Install App / Shortcut</strong> below.</li>
+              <li>Follow the prompt: <strong>Share &rarr; Add to Home Screen</strong>.</li>
             </ol>
             <div class="hash-box" data-hash="web">Offline Bundle SHA-256: e302da006b54...26ffe80</div>
             <div class="os-actions">
-              <a class="btn small solid" href="./studio/">Install iOS App</a>
-              <a class="btn small" href="./downloads/OpenImageEditor-offline-webapp.zip" download>Offline Bundle (.zip)</a>
+              <button class="btn small solid" type="button" data-mobile-install="ios">Install App / Shortcut</button>
+              <a class="btn small" href="./studio/">Open Web App</a>
             </div>
           </article>
 
@@ -331,15 +330,15 @@
               </div>
               <span class="os-badge">Safe Offline App</span>
             </div>
-            <p class="os-desc">Install safely from Chrome to your home screen without risky unknown APKs, or download the portable bundle.</p>
+            <p class="os-desc">Installs directly from Chrome to your home screen as an offline app shortcut with zero APK warnings.</p>
             <ol class="os-steps">
-              <li>Tap <strong>Install Android App</strong> in Chrome.</li>
-              <li>Tap <strong>Menu &rarr; Install app</strong> to keep it offline on your home screen.</li>
+              <li>Tap <strong>Install App / Shortcut</strong> below.</li>
+              <li>Confirm <strong>Install</strong> in the browser popup to add the home screen icon.</li>
             </ol>
             <div class="hash-box" data-hash="web">Offline Bundle SHA-256: e302da006b54...26ffe80</div>
             <div class="os-actions">
-              <a class="btn small solid" href="./studio/">Install Android App</a>
-              <a class="btn small" href="./downloads/OpenImageEditor-offline-webapp.zip" download>Offline Bundle (.zip)</a>
+              <button class="btn small solid" type="button" data-mobile-install="android">Install App / Shortcut</button>
+              <a class="btn small" href="./studio/">Open Web App</a>
             </div>
           </article>
         </div>
@@ -471,6 +470,27 @@
       </button>
     </div>
     <img class="lb-img" data-lb-img src="./images/hero-studio.webp" alt="Expanded feature preview" />
+  </dialog>
+
+  <!-- Mobile Install / Shortcut Modal -->
+  <dialog class="install-modal" data-install-modal aria-label="Install OpenImageEditor">
+    <div class="install-modal-head">
+      <div class="install-modal-title">
+        <img src="./icon.svg" alt="" width="24" height="24" style="border-radius: 6px;" />
+        <span data-im-title>Install OpenImageEditor</span>
+      </div>
+      <button class="icon-btn" type="button" data-im-close aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+    <p class="install-modal-desc" data-im-desc></p>
+    <ol class="install-modal-steps" data-im-steps></ol>
+    <div class="install-modal-actions">
+      <a class="btn small solid" href="./studio/">Open Web Studio</a>
+      <button class="btn small" type="button" data-im-done>Done</button>
+    </div>
   </dialog>
 
   <script src="./config.js"></script>
