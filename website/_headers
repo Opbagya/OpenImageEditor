@@ -31,6 +31,6 @@
 /config.js
   Cache-Control: public, max-age=300
 
-/downloads/*.zip
+/downloads/*
   Cache-Control: public, max-age=3600
   Content-Disposition: attachment

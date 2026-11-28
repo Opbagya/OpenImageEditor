@@ -29,6 +29,13 @@ await cp(join(root, 'dist'), join(tmpDir, 'web'), { recursive: true });
 const macAppDir = join(tmpDir, 'mac', 'OpenImageEditor.app', 'Contents');
 await mkdir(join(macAppDir, 'MacOS'), { recursive: true });
 await mkdir(join(macAppDir, 'Resources'), { recursive: true });
+
+// Copy all runtime items inside OpenImageEditor.app/Contents/Resources so it is 100% self-contained when moved to /Applications
+for (const item of sharedItems) {
+  await cp(join(root, item), join(macAppDir, 'Resources', item), { recursive: true });
+}
+await cp(join(root, 'start-mac-linux.command'), join(macAppDir, 'Resources', 'start-mac-linux.command'));
+
 const plist = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -49,10 +56,20 @@ const plist = `<?xml version="1.0" encoding="UTF-8"?>
 await writeFile(join(macAppDir, 'Info.plist'), plist, 'utf8');
 
 const appScript = `#!/usr/bin/env bash
+set -e
 DIR="$( cd "$( dirname "\${BASH_SOURCE[0]}" )" && pwd )"
-ROOT_DIR="$(dirname "$(dirname "$(dirname "$DIR")")")"
-cd "$ROOT_DIR" || cd "$DIR"
-exec ./start-mac-linux.command
+RESOURCES_DIR="$(dirname "$DIR")/Resources"
+cd "$RESOURCES_DIR"
+
+export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.nvm/versions/node/$(ls $HOME/.nvm/versions/node 2>/dev/null | tail -n 1)/bin:$PATH"
+
+if command -v node >/dev/null 2>&1; then
+  node bin/openimageeditor.mjs open .
+elif [ -f "dist/index.html" ]; then
+  open "dist/index.html"
+else
+  open "https://openimageeditor.onkars.workers.dev/studio/"
+fi
 `;
 await writeFile(join(macAppDir, 'MacOS', 'OpenImageEditor'), appScript, 'utf8');
 await execFileAsync('chmod', ['+x', join(macAppDir, 'MacOS', 'OpenImageEditor')]);
@@ -73,6 +90,34 @@ for (const b of bundles) {
   const sha = createHash('sha256').update(bytes).digest('hex');
   sums.push(`${sha}  ${b.name}`);
   shaMap[b.key] = sha;
+}
+
+// Build Mac DMG containing OpenImageEditor.app and Applications symlink
+const dmgSourceDir = join(tmpDir, 'dmg-source');
+await mkdir(dmgSourceDir, { recursive: true });
+await cp(join(tmpDir, 'mac', 'OpenImageEditor.app'), join(dmgSourceDir, 'OpenImageEditor.app'), { recursive: true });
+try {
+  await execFileAsync('ln', ['-s', '/Applications', join(dmgSourceDir, 'Applications')]);
+} catch {}
+
+const dmgOut = join(downloadsDir, 'OpenImageEditor-mac-arm64.dmg');
+await rm(dmgOut, { force: true });
+try {
+  await execFileAsync('hdiutil', [
+    'create',
+    '-volname', 'OpenImageEditor',
+    '-srcfolder', dmgSourceDir,
+    '-ov',
+    '-format', 'UDZO',
+    dmgOut
+  ]);
+  const dmgBytes = await readFile(dmgOut);
+  const dmgSha = createHash('sha256').update(dmgBytes).digest('hex');
+  sums.push(`${dmgSha}  OpenImageEditor-mac-arm64.dmg`);
+  shaMap['mac_dmg'] = dmgSha;
+  console.log(`Generated Mac DMG (${Math.round(dmgBytes.byteLength / 1024)} KB)`);
+} catch (err) {
+  console.warn('Could not generate DMG with hdiutil:', err.message);
 }
 
 await writeFile(join(downloadsDir, 'SHA256SUMS.txt'), sums.join('\n') + '\n', 'utf8');
