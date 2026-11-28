@@ -79,8 +79,48 @@ if curl -sf http://127.0.0.1:4319/api/health >/dev/null 2>&1; then
   exit 0
 fi
 
-if command -v node >/dev/null 2>&1; then
-  nohup node bin/openimageeditor.mjs open "$HOME" --no-browser >/tmp/openimageeditor.log 2>&1 &
+NODE_BIN="$(command -v node || true)"
+if [ -n "$NODE_BIN" ]; then
+  PLIST_DIR="$HOME/Library/LaunchAgents"
+  PLIST="$PLIST_DIR/org.openimageeditor.server.plist"
+  mkdir -p "$PLIST_DIR"
+  cat > "$PLIST" <<PLISTEOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>org.openimageeditor.server</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>$NODE_BIN</string>
+    <string>$RESOURCES_DIR/bin/openimageeditor.mjs</string>
+    <string>open</string>
+    <string>$HOME</string>
+    <string>--no-browser</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>$RESOURCES_DIR</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>$PATH</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/tmp/openimageeditor.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/openimageeditor.log</string>
+</dict>
+</plist>
+PLISTEOF
+
+  launchctl unload "$PLIST" >/dev/null 2>&1 || true
+  launchctl load "$PLIST" >/dev/null 2>&1 || true
+
   for _ in $(seq 1 30); do
     if curl -sf http://127.0.0.1:4319/api/health >/dev/null 2>&1; then
       break

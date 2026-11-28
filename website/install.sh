@@ -28,6 +28,7 @@ xattr -cr "$DEST/OpenImageEditor.app" 2>/dev/null || true
 touch "$DEST/OpenImageEditor.app"
 
 # Stop any older background OpenImageEditor server so the updated version launches cleanly
+launchctl unload "$HOME/Library/LaunchAgents/org.openimageeditor.server.plist" >/dev/null 2>&1 || true
 pkill -f "openimageeditor.mjs" 2>/dev/null || true
 
 # Register with macOS LaunchServices & Spotlight so it appears immediately in Finder, Launchpad, and Cmd+Space
