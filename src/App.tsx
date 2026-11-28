@@ -5,6 +5,7 @@ import { PromptBar } from './components/PromptBar';
 import { SettingsModal, DEFAULT_AGENTS } from './components/SettingsModal';
 import { WelcomeSetupModal } from './components/WelcomeSetupModal';
 import { ExportModal } from './components/ExportModal';
+import { OnlineSearchModal, type OnlineSource } from './components/OnlineSearchModal';
 import { SidePanels } from './components/SidePanels';
 import { FastTooltip } from './components/FastTooltip';
 import type {
@@ -99,6 +100,8 @@ export function App() {
   const [settingsTab, setSettingsTab] = useState<'providers' | 'agents'>('providers');
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [onlineSearchOpen, setOnlineSearchOpen] = useState(false);
+  const [onlineSearchSource, setOnlineSearchSource] = useState<OnlineSource>('pinterest');
   const [compareMode, setCompareMode] = useState(false);
   const [cropRect, setCropRect] = useState<CropRect>({ x: 0.08, y: 0.08, w: 0.84, h: 0.84, preset: 'Free' });
 
@@ -282,6 +285,88 @@ export function App() {
       }
     } catch (e) {
       showToast((e as Error).message, 'error');
+    }
+  };
+
+  const handleAttachFromUrl = async (url: string, asBase = false) => {
+    try {
+      showToast('Loading online image...');
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth || 1024;
+        c.height = img.naturalHeight || 1024;
+        const ctx = c.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0);
+          let dataUrl = '';
+          try {
+            dataUrl = c.toDataURL('image/jpeg', 0.95);
+          } catch {
+            dataUrl = url;
+          }
+          if (asBase || !projectRef.current.baseImageDataUrl) {
+            setProject((prev) => commitVersion(dataUrl, c.width, c.height, 'Added from Web', 'local', {
+              ...prev,
+              name: prev.name && prev.name !== 'Untitled' ? prev.name : 'online-photo'
+            }));
+            showToast('Set as canvas background');
+          } else {
+            const snap = projectRef.current;
+            const existingNums = snap.attachments.map((a) => Number(a.tag.replace('@image', '')) || 0);
+            const nextNum = Math.max(0, ...existingNums, snap.attachments.length) + 1;
+            const assignedTag = `@image${nextNum}`;
+            const item: AttachmentItem = {
+              id: `att-${Date.now()}-${nextNum}`,
+              tag: assignedTag,
+              name: `web-photo-${nextNum}`,
+              dataUrl,
+              naturalWidth: c.width,
+              naturalHeight: c.height,
+              x: 0.3,
+              y: 0.2,
+              w: 0.4,
+              h: Math.min(0.65, Math.max(0.14, (0.4 * (snap.canvasWidth / snap.canvasHeight)) / (c.width / c.height))),
+              opacity: 1,
+              mode: 'overlay',
+              instruction: ''
+            };
+            setProject((prev) => ({ ...prev, attachments: [...prev.attachments, item] }));
+            setSelectedAttachmentId(item.id);
+            showToast(`Attached ${assignedTag}`);
+          }
+        }
+      };
+      img.onerror = () => {
+        if (asBase || !projectRef.current.baseImageDataUrl) {
+          setProject((prev) => commitVersion(url, 1024, 1024, 'Added from Web', 'local', prev));
+          showToast('Set as canvas background');
+        } else {
+          const snap = projectRef.current;
+          const nextNum = snap.attachments.length + 1;
+          const item: AttachmentItem = {
+            id: `att-${Date.now()}-${nextNum}`,
+            tag: `@image${nextNum}`,
+            name: `web-photo-${nextNum}`,
+            dataUrl: url,
+            naturalWidth: 1024,
+            naturalHeight: 1024,
+            x: 0.3,
+            y: 0.2,
+            w: 0.4,
+            h: 0.4,
+            opacity: 1,
+            mode: 'overlay',
+            instruction: ''
+          };
+          setProject((prev) => ({ ...prev, attachments: [...prev.attachments, item] }));
+          showToast(`Attached @image${nextNum}`);
+        }
+      };
+      img.src = url;
+    } catch {
+      showToast('Failed to add image from web', 'error');
     }
   };
 
@@ -613,6 +698,10 @@ export function App() {
         }}
         onOpenExport={() => setExportOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenOnlineSearch={(src) => {
+          setOnlineSearchSource(src);
+          setOnlineSearchOpen(true);
+        }}
         serverAvailable={serverAvailable}
         activeProviderName={activeHeaderLabel}
         activeProviderConnected={activeHeaderConnected}
@@ -633,6 +722,7 @@ export function App() {
               setZoom(1);
               setPan({ x: 0, y: 0 });
             }}
+            onDropUrl={(url, asBase) => handleAttachFromUrl(url, asBase)}
             activeTool={activeTool}
             onSelectTool={setActiveTool}
             adjustments={project.adjustments}
@@ -907,6 +997,13 @@ export function App() {
             svgOverlays: project.svgOverlays
           })
         }
+      />
+
+      <OnlineSearchModal
+        open={onlineSearchOpen}
+        initialSource={onlineSearchSource}
+        onClose={() => setOnlineSearchOpen(false)}
+        onSelectImage={(url, asBase) => handleAttachFromUrl(url, asBase)}
       />
 
       {/* Optional 1-Click Install Banner (only shown on ?install=1 before install/dismiss) */}

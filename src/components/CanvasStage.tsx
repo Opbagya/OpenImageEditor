@@ -83,6 +83,7 @@ interface CanvasStageProps {
   onUploadBase: () => void;
   onStartBlank: () => void;
   onDropFiles: (files: FileList, asBase?: boolean) => void;
+  onDropUrl?: (url: string, asBase?: boolean) => void;
 }
 
 const TOOLS: { id: ToolMode; label: string; shortcut: string; icon: React.ComponentType<{ className?: string }> }[] = [
@@ -147,7 +148,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onCancelCrop,
   onUploadBase,
   onStartBlank,
-  onDropFiles
+  onDropFiles,
+  onDropUrl
 }) => {
   const frameRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -575,6 +577,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       onDrop={(e) => {
         e.preventDefault();
         setDragOver(false);
+        const customUrl =
+          e.dataTransfer.getData('application/x-oie-image') ||
+          e.dataTransfer.getData('text/uri-list') ||
+          e.dataTransfer.getData('text/plain');
+        if (customUrl && (customUrl.startsWith('http://') || customUrl.startsWith('https://') || customUrl.startsWith('data:image/'))) {
+          onDropUrl?.(customUrl, !baseImageDataUrl);
+          return;
+        }
         if (e.dataTransfer.files?.length) {
           onDropFiles(e.dataTransfer.files, !baseImageDataUrl);
         }

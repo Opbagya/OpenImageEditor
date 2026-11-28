@@ -46,6 +46,7 @@ interface TopBarProps {
   serverAvailable?: boolean;
   activeProviderName: string;
   activeProviderConnected: boolean;
+  onOpenOnlineSearch?: (source: 'pinterest' | 'google' | 'pexels' | 'pixabay') => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -72,7 +73,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenExport,
   onOpenSettings,
   activeProviderName,
-  activeProviderConnected
+  activeProviderConnected,
+  onOpenOnlineSearch
 }) => {
   const [docMenuOpen, setDocMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -300,6 +302,52 @@ export const TopBar: React.FC<TopBarProps> = ({
           )}
         </div>
 
+        {/* Online Photos & Inspiration: Pinterest, Google, Pexels, Pixabay */}
+        {onOpenOnlineSearch && (
+          <div className="hidden xl:flex items-center gap-1 px-1.5 py-1 rounded-full bg-[#1e1f20]/90 border border-white/10 shrink-0">
+            {/* Pinterest */}
+            <button
+              type="button"
+              onClick={() => onOpenOnlineSearch('pinterest')}
+              data-tooltip="Pinterest Inspiration"
+              aria-label="Pinterest"
+              className="w-6 h-6 rounded-full bg-[#e60023] hover:brightness-110 text-white font-black text-[11px] flex items-center justify-center transition shadow-sm hover:scale-105 active:scale-95 cursor-pointer"
+            >
+              P
+            </button>
+            {/* Google */}
+            <button
+              type="button"
+              onClick={() => onOpenOnlineSearch('google')}
+              data-tooltip="Google Images Search"
+              aria-label="Google Images"
+              className="w-6 h-6 rounded-full bg-white hover:brightness-95 text-[#4285f4] font-black text-[11px] flex items-center justify-center transition shadow-sm hover:scale-105 active:scale-95 cursor-pointer"
+            >
+              G
+            </button>
+            {/* Pexels */}
+            <button
+              type="button"
+              onClick={() => onOpenOnlineSearch('pexels')}
+              data-tooltip="Pexels Free Stock Photos"
+              aria-label="Pexels"
+              className="w-6 h-6 rounded-full bg-[#05a081] hover:brightness-110 text-white font-black text-[11px] flex items-center justify-center transition shadow-sm hover:scale-105 active:scale-95 cursor-pointer"
+            >
+              P
+            </button>
+            {/* Pixabay */}
+            <button
+              type="button"
+              onClick={() => onOpenOnlineSearch('pixabay')}
+              data-tooltip="Pixabay Stock Assets"
+              aria-label="Pixabay"
+              className="w-6 h-6 rounded-full bg-[#00ab6b] hover:brightness-110 text-white font-bold text-[10px] flex items-center justify-center transition shadow-sm hover:scale-105 active:scale-95 cursor-pointer"
+            >
+              Px
+            </button>
+          </div>
+        )}
+
         {/* Right Actions */}
         <div className="flex items-center gap-1.5 shrink-0">
           <button
@@ -466,6 +514,68 @@ export const TopBar: React.FC<TopBarProps> = ({
               >
                 <SplitSquareHorizontal className="w-4 h-4" /> Before / After
               </button>
+            )}
+            {onOpenOnlineSearch && (
+              <>
+                <div className="my-1 border-t border-white/10" />
+                <div className="px-3 py-1 text-[10px] font-semibold text-white/45 uppercase tracking-wider">
+                  Online Inspiration
+                </div>
+                <div className="grid grid-cols-4 gap-1 px-2 py-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onOpenOnlineSearch('pinterest');
+                    }}
+                    className="flex flex-col items-center gap-1 p-1.5 rounded-xl hover:bg-white/[0.08]"
+                  >
+                    <span className="w-6 h-6 rounded-full bg-[#e60023] text-white font-bold text-xs flex items-center justify-center">
+                      P
+                    </span>
+                    <span className="text-[10px] text-white/75">Pinterest</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onOpenOnlineSearch('google');
+                    }}
+                    className="flex flex-col items-center gap-1 p-1.5 rounded-xl hover:bg-white/[0.08]"
+                  >
+                    <span className="w-6 h-6 rounded-full bg-white text-[#4285f4] font-bold text-xs flex items-center justify-center">
+                      G
+                    </span>
+                    <span className="text-[10px] text-white/75">Google</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onOpenOnlineSearch('pexels');
+                    }}
+                    className="flex flex-col items-center gap-1 p-1.5 rounded-xl hover:bg-white/[0.08]"
+                  >
+                    <span className="w-6 h-6 rounded-md bg-[#05a081] text-white font-bold text-xs flex items-center justify-center">
+                      P
+                    </span>
+                    <span className="text-[10px] text-white/75">Pexels</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onOpenOnlineSearch('pixabay');
+                    }}
+                    className="flex flex-col items-center gap-1 p-1.5 rounded-xl hover:bg-white/[0.08]"
+                  >
+                    <span className="w-6 h-6 rounded-md bg-[#00ab6b] text-white font-bold text-[10px] flex items-center justify-center">
+                      Px
+                    </span>
+                    <span className="text-[10px] text-white/75">Pixabay</span>
+                  </button>
+                </div>
+              </>
             )}
             <div className="my-1 border-t border-white/10" />
             <button
