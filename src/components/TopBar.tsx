@@ -353,7 +353,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={onOpenSettings}
-            data-tooltip="API keys & Coding Agents"
+            data-tooltip="AI keys & Settings"
             className="flex items-center gap-2 pl-2.5 pr-3 py-1.5 rounded-full bg-[#1e1f20] hover:bg-[#28292a] border border-white/10 text-xs font-medium text-white/90 transition whitespace-nowrap"
           >
             <span

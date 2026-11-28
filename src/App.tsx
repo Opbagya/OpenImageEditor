@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { TopBar } from './components/TopBar';
 import { CanvasStage, type CanvasInteractiveOverlay } from './components/CanvasStage';
 import { PromptBar } from './components/PromptBar';
-import { SettingsModal, DEFAULT_AGENTS } from './components/SettingsModal';
+import { SettingsModal } from './components/SettingsModal';
 import { WelcomeSetupModal } from './components/WelcomeSetupModal';
 import { OfflineToolsModal } from './components/OfflineToolsModal';
 import { ExportModal } from './components/ExportModal';
@@ -10,7 +10,6 @@ import { SidePanels } from './components/SidePanels';
 import { FastTooltip } from './components/FastTooltip';
 import type {
   Adjustments,
-  AgentInfo,
   AttachmentItem,
   CropRect,
   HistoryVersion,
@@ -25,7 +24,6 @@ import { flattenCompositeToDataUrl, generateMaskAndAnnotatedImages } from './uti
 import {
   activateProvider,
   checkLocalStudio,
-  fetchAgentBridgeInfo,
   fetchProvidersState,
   loadSavedProject,
   persistProject,
@@ -90,13 +88,10 @@ export function App() {
   const [prompt, setPrompt] = useState('');
   const [isRunning, setIsRunning] = useState(false);
   const [variants, setVariants] = useState<string[]>([]);
-  const [agentsList, setAgentsList] = useState<AgentInfo[]>(DEFAULT_AGENTS);
-  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
 
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<'providers' | 'agents'>('providers');
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [canvasOverlay, setCanvasOverlay] = useState<CanvasInteractiveOverlay | null>(null);
@@ -147,9 +142,6 @@ export function App() {
       }
 
       if (studio.available && !studio.requiresPin) {
-        fetchAgentBridgeInfo(studio.available).then((info) => {
-          if (info?.agents) setAgentsList(info.agents);
-        }).catch(() => {});
         const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         ws = new WebSocket(`${proto}//${window.location.host}/ws`);
         ws.onmessage = async (ev) => {
@@ -439,7 +431,7 @@ export function App() {
       }
 
       const res = await runAiEdit(serverAvailable, {
-        providerId: selectedAgentId ? `agent:${selectedAgentId}` : providersState?.activeProvider,
+        providerId: providersState?.activeProvider || 'google',
         prompt: overridePrompt ?? prompt,
         baseImageDataUrl: project.baseImageDataUrl,
         maskDataUrl,
@@ -528,18 +520,13 @@ export function App() {
     );
   }
 
-  const activeAgentMeta = selectedAgentId
-    ? agentsList.find((a) => a.id === selectedAgentId) || DEFAULT_AGENTS.find((a: AgentInfo) => a.id === selectedAgentId)
-    : undefined;
   const activeProviderMeta = providersState?.providers.find((p) => p.id === providersState.activeProvider);
-  const activeHeaderLabel = activeAgentMeta
-    ? activeAgentMeta.name
-    : providersState?.activeProvider === 'custom' && providersState?.customKey
+  const activeHeaderLabel =
+    providersState?.activeProvider === 'custom' && providersState?.customKey
       ? providersState.customKey.name || providersState.customKey.model || 'Your key'
       : activeProviderMeta?.shortName || 'Gemini';
-  const activeHeaderConnected = activeAgentMeta
-    ? true
-    : providersState?.activeProvider === 'custom'
+  const activeHeaderConnected =
+    providersState?.activeProvider === 'custom'
       ? Boolean(providersState?.customKey?.configured && providersState?.customKey?.enabled)
       : Boolean(activeProviderMeta?.configured);
   const previousVersion =
@@ -616,10 +603,7 @@ export function App() {
           setAdjustOpen(false);
         }}
         onOpenExport={() => setExportOpen(true)}
-        onOpenSettings={() => {
-          setSettingsTab('providers');
-          setSettingsOpen(true);
-        }}
+        onOpenSettings={() => setSettingsOpen(true)}
         serverAvailable={serverAvailable}
         activeProviderName={activeHeaderLabel}
         activeProviderConnected={activeHeaderConnected}
@@ -799,20 +783,12 @@ export function App() {
             isRunning={isRunning}
             providers={providersState?.providers || []}
             customKey={providersState?.customKey}
-            activeProviderId={selectedAgentId ? `agent:${selectedAgentId}` : providersState?.activeProvider || 'google'}
-            serverAvailable={serverAvailable}
-            agents={agentsList}
+            activeProviderId={providersState?.activeProvider || 'google'}
             onSelectProvider={async (id) => {
-              if (id.startsWith('agent:')) {
-                setSelectedAgentId(id.slice('agent:'.length));
-                return;
-              }
-              setSelectedAgentId(null);
               const next = await activateProvider(serverAvailable, id);
               setProvidersState(next);
             }}
-            onOpenSettings={(tab = 'providers') => {
-              setSettingsTab(tab);
+            onOpenSettings={() => {
               setSettingsOpen(true);
             }}
             variants={variants}
@@ -896,18 +872,14 @@ export function App() {
 
       <SettingsModal
         open={settingsOpen}
-        initialTab={settingsTab}
         onClose={() => setSettingsOpen(false)}
         serverAvailable={serverAvailable}
         providersState={providersState}
         onProvidersUpdated={setProvidersState}
-        onSelectAgent={(id) => setSelectedAgentId(id)}
       />
 
       <WelcomeSetupModal
         open={welcomeOpen}
-        serverAvailable={serverAvailable}
-        installedAgents={agentsList.filter((a) => a.installed)}
         onClose={() => {
           setWelcomeOpen(false);
           try {
@@ -916,11 +888,7 @@ export function App() {
             // ignore
           }
         }}
-        onUseAgent={(id) => setSelectedAgentId(id)}
-        onOpenApiKeys={() => {
-          setSettingsTab('providers');
-          setSettingsOpen(true);
-        }}
+        onOpenApiKeys={() => setSettingsOpen(true)}
       />
 
       <ExportModal

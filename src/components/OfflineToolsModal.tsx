@@ -861,7 +861,7 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
             {tab === 'watermark-remove' && (
               <div className="space-y-3.5">
                 <p className="text-[11px] text-white/60 leading-relaxed">
-                  Zoom in and paint directly over a corner logo, date stamp, or watermark on the photo. Works best on clean backgrounds; for complex faces use AI / Coding Agent.
+                  Zoom in and paint directly over a corner logo, date stamp, or watermark on the photo. Works best on clean backgrounds; for complex faces use AI inpaint.
                 </p>
 
                 <div className="flex items-center gap-2 text-[11px] text-white/60">
