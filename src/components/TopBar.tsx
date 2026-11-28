@@ -202,6 +202,42 @@ export const TopBar: React.FC<TopBarProps> = ({
               </div>
             )}
           </div>
+
+          {/* Online Photos & Inspiration: Pinterest, Google, Pexels (left side so right-side popup never covers them) */}
+          {onOpenOnlineSearch && (
+            <div className="hidden md:flex items-center gap-1.5 px-2 py-1 ml-2 rounded-full bg-[#1e1f20]/90 border border-white/10 shrink-0 shadow-sm">
+              {/* Pinterest */}
+              <button
+                type="button"
+                onClick={() => onOpenOnlineSearch('pinterest')}
+                data-tooltip="Pinterest Inspiration Tab"
+                aria-label="Pinterest"
+                className="w-6 h-6 rounded-full flex items-center justify-center transition shadow-sm hover:scale-110 active:scale-95 cursor-pointer overflow-hidden hover:brightness-110"
+              >
+                <PinterestLogo className="w-5 h-5" />
+              </button>
+              {/* Google */}
+              <button
+                type="button"
+                onClick={() => onOpenOnlineSearch('google')}
+                data-tooltip="Google Images Tab"
+                aria-label="Google Images"
+                className="w-6 h-6 rounded-full bg-white/95 flex items-center justify-center transition shadow-sm hover:scale-110 active:scale-95 cursor-pointer p-0.5 hover:brightness-105"
+              >
+                <GoogleLogo className="w-4 h-4" />
+              </button>
+              {/* Pexels */}
+              <button
+                type="button"
+                onClick={() => onOpenOnlineSearch('pexels')}
+                data-tooltip="Pexels Stock Photos Tab"
+                aria-label="Pexels"
+                className="w-6 h-6 rounded-full flex items-center justify-center transition shadow-sm hover:scale-110 active:scale-95 cursor-pointer overflow-hidden hover:brightness-110"
+              >
+                <PexelsLogo className="w-5 h-5" />
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Center Floating Pill Toolbar (Google Pics signature pill) */}
@@ -302,42 +338,6 @@ export const TopBar: React.FC<TopBarProps> = ({
             </button>
           )}
         </div>
-
-        {/* Online Photos & Inspiration: Pinterest, Google, Pexels */}
-        {onOpenOnlineSearch && (
-          <div className="hidden xl:flex items-center gap-1.5 px-2 py-1 rounded-full bg-[#1e1f20]/90 border border-white/10 shrink-0 shadow-sm">
-            {/* Pinterest */}
-            <button
-              type="button"
-              onClick={() => onOpenOnlineSearch('pinterest')}
-              data-tooltip="Pinterest Inspiration Tab"
-              aria-label="Pinterest"
-              className="w-6 h-6 rounded-full flex items-center justify-center transition shadow-sm hover:scale-110 active:scale-95 cursor-pointer overflow-hidden hover:brightness-110"
-            >
-              <PinterestLogo className="w-5 h-5" />
-            </button>
-            {/* Google */}
-            <button
-              type="button"
-              onClick={() => onOpenOnlineSearch('google')}
-              data-tooltip="Google Images Tab"
-              aria-label="Google Images"
-              className="w-6 h-6 rounded-full bg-white/95 flex items-center justify-center transition shadow-sm hover:scale-110 active:scale-95 cursor-pointer p-0.5 hover:brightness-105"
-            >
-              <GoogleLogo className="w-4 h-4" />
-            </button>
-            {/* Pexels */}
-            <button
-              type="button"
-              onClick={() => onOpenOnlineSearch('pexels')}
-              data-tooltip="Pexels Stock Photos Tab"
-              aria-label="Pexels"
-              className="w-6 h-6 rounded-full flex items-center justify-center transition shadow-sm hover:scale-110 active:scale-95 cursor-pointer overflow-hidden hover:brightness-110"
-            >
-              <PexelsLogo className="w-5 h-5" />
-            </button>
-          </div>
-        )}
 
         {/* Right Actions */}
         <div className="flex items-center gap-1.5 shrink-0">

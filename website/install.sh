@@ -18,11 +18,19 @@ if [ ! -w "$DEST" ]; then
   mkdir -p "$DEST"
 fi
 
-echo "Installing to $DEST/OpenImageEditor.app..."
+# Remove any older copy in ~/Applications or /Applications so Spotlight/Finder shows the fresh app with its icon
+rm -rf "$HOME/Applications/OpenImageEditor.app" 2>/dev/null || true
 rm -rf "$DEST/OpenImageEditor.app"
+
+echo "Installing to $DEST/OpenImageEditor.app..."
 cp -R "$TMP_DIR/extract/OpenImageEditor.app" "$DEST/OpenImageEditor.app"
 xattr -cr "$DEST/OpenImageEditor.app" 2>/dev/null || true
+touch "$DEST/OpenImageEditor.app"
+
+# Register with macOS LaunchServices & Spotlight so it appears immediately in Finder, Launchpad, and Cmd+Space
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$DEST/OpenImageEditor.app" 2>/dev/null || true
+mdimport "$DEST/OpenImageEditor.app" 2>/dev/null || true
 
 echo "Launching OpenImageEditor..."
 open "$DEST/OpenImageEditor.app"
-echo "Done! OpenImageEditor is installed in $DEST."
+echo "Done! OpenImageEditor is installed in $DEST and ready in Spotlight (Cmd+Space)."
