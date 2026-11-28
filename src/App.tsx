@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { TopBar } from './components/TopBar';
 import { CanvasStage, type CanvasInteractiveOverlay } from './components/CanvasStage';
 import { PromptBar } from './components/PromptBar';
-import { SettingsModal } from './components/SettingsModal';
+import { SettingsModal, DEFAULT_AGENTS } from './components/SettingsModal';
 import { WelcomeSetupModal } from './components/WelcomeSetupModal';
 import { OfflineToolsModal } from './components/OfflineToolsModal';
 import { ExportModal } from './components/ExportModal';
@@ -90,7 +90,7 @@ export function App() {
   const [prompt, setPrompt] = useState('');
   const [isRunning, setIsRunning] = useState(false);
   const [variants, setVariants] = useState<string[]>([]);
-  const [agentsList, setAgentsList] = useState<AgentInfo[]>([]);
+  const [agentsList, setAgentsList] = useState<AgentInfo[]>(DEFAULT_AGENTS);
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
 
   const [adjustOpen, setAdjustOpen] = useState(false);
@@ -528,7 +528,9 @@ export function App() {
     );
   }
 
-  const activeAgentMeta = selectedAgentId ? agentsList.find((a) => a.id === selectedAgentId) : undefined;
+  const activeAgentMeta = selectedAgentId
+    ? agentsList.find((a) => a.id === selectedAgentId) || DEFAULT_AGENTS.find((a: AgentInfo) => a.id === selectedAgentId)
+    : undefined;
   const activeProviderMeta = providersState?.providers.find((p) => p.id === providersState.activeProvider);
   const activeHeaderLabel = activeAgentMeta
     ? activeAgentMeta.name
@@ -536,7 +538,7 @@ export function App() {
       ? providersState.customKey.name || providersState.customKey.model || 'Your key'
       : activeProviderMeta?.shortName || 'Gemini';
   const activeHeaderConnected = activeAgentMeta
-    ? Boolean(activeAgentMeta.installed)
+    ? true
     : providersState?.activeProvider === 'custom'
       ? Boolean(providersState?.customKey?.configured && providersState?.customKey?.enabled)
       : Boolean(activeProviderMeta?.configured);

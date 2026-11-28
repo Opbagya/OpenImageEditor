@@ -38,7 +38,7 @@ const InfoTip: React.FC<{ text: string; pos?: 'top' | 'bottom' }> = ({ text, pos
   </span>
 );
 
-const DEFAULT_AGENTS: AgentInfo[] = [
+export const DEFAULT_AGENTS: AgentInfo[] = [
   {
     id: 'claude-code',
     name: 'Claude Code',

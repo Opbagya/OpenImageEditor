@@ -208,11 +208,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
                   type="button"
                   onClick={() => {
                     setProviderOpen(false);
-                    if (serverAvailable && ag.installed) {
-                      onSelectProvider(`agent:${ag.id}`);
-                    } else {
-                      onOpenSettings('agents');
-                    }
+                    onSelectProvider(`agent:${ag.id}`);
                   }}
                   className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs ${
                     isSelected ? 'bg-[#7baaf7]/20 text-[#9dc0fa]' : 'text-white/80 hover:bg-white/[0.08]'
@@ -222,7 +218,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
                   {serverAvailable ? (
                     <span className={`w-1.5 h-1.5 rounded-full ${ag.installed ? 'bg-emerald-400' : 'bg-white/25'}`} />
                   ) : (
-                    <span className="text-[10px] text-white/45">Connect</span>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/[0.08] text-white/55">CLI</span>
                   )}
                 </button>
               );

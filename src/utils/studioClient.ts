@@ -634,6 +634,44 @@ export async function runAiEdit(
 
   const raw = readBrowserVault();
   const providerId = String(payload.providerId || raw.activeProvider || 'google');
+
+  if (providerId.startsWith('agent:')) {
+    const rawAgentId = providerId.slice('agent:'.length);
+    const agentName =
+      rawAgentId === 'antigravity'
+        ? 'Antigravity'
+        : rawAgentId === 'claude-code'
+          ? 'Claude Code'
+          : rawAgentId === 'codex'
+            ? 'Codex'
+            : rawAgentId === 'opencode'
+              ? 'OpenCode'
+              : rawAgentId;
+
+    const fullPrompt = buildCompositePrompt({
+      prompt: payload.prompt as string,
+      style: payload.style as string,
+      attachments: (payload.attachments as AttachmentItem[]) || [],
+      regions: (payload.regions as EditRegion[]) || [],
+      queue: (payload.queue as QueuedEdit[]) || []
+    });
+
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(fullPrompt);
+      }
+    } catch {
+      // ignore clipboard error
+    }
+
+    return {
+      images: [],
+      textReply: `Copied edit to clipboard! Switch to terminal where ${agentName} is waiting and paste it to apply your edit.`,
+      provider: agentName,
+      model: 'CLI Agent'
+    };
+  }
+
   const key = raw.keys?.[providerId];
 
   if (!key) {
