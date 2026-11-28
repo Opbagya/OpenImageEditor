@@ -53,8 +53,8 @@ export const SidePanels: React.FC<SidePanelsProps> = ({
     <aside className="fixed md:static inset-x-0 bottom-0 md:inset-auto z-40 w-full md:w-72 shrink-0 bg-[#1e1f20]/98 md:bg-[#1a1b1d] border-t md:border-t-0 md:border-l border-white/[0.08] flex flex-col max-h-[65dvh] md:max-h-full rounded-t-3xl md:rounded-none shadow-2xl">
       {adjustOpen && (
         <div className="flex flex-col h-full overflow-hidden">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.08]">
-            <span className="text-xs font-semibold uppercase tracking-wider text-white/75">Offline Adjustments</span>
+          <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
+            <span className="text-xs font-semibold text-white/85">Offline adjustments</span>
             <div className="flex items-center gap-1">
               <button
                 type="button"
@@ -185,7 +185,7 @@ export const SidePanels: React.FC<SidePanelsProps> = ({
                   {textLayers.map((t) => (
                     <div key={t.id} className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] text-xs">
                       <span className="truncate text-white/85">{t.text}</span>
-                      <button type="button" onClick={() => onRemoveTextLayer(t.id)} className="text-white/50 hover:text-rose-300">
+                      <button type="button" onClick={() => onRemoveTextLayer(t.id)} className="text-white/55 hover:text-white">
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -201,7 +201,7 @@ export const SidePanels: React.FC<SidePanelsProps> = ({
                   {svgOverlays.map((ov) => (
                     <div key={ov.id} className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] text-xs">
                       <span className="truncate text-white/85">{ov.label}</span>
-                      <button type="button" onClick={() => onRemoveSvgOverlay(ov.id)} className="text-white/50 hover:text-rose-300">
+                      <button type="button" onClick={() => onRemoveSvgOverlay(ov.id)} className="text-white/55 hover:text-white">
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>

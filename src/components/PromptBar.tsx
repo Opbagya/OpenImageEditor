@@ -159,12 +159,12 @@ export const PromptBar: React.FC<PromptBarProps> = ({
       {/* Main Google-Pics style dark rounded prompt container */}
       <div
         ref={boxRef}
-        className="relative w-full max-w-3xl rounded-[24px] bg-[#1e1f20]/95 border border-white/[0.09] shadow-[0_12px_40px_rgba(0,0,0,0.45)] p-2.5 md:p-3"
+        className="relative w-full max-w-3xl rounded-[24px] bg-[#1e1f20]/95 border border-white/10 shadow-[0_12px_32px_rgba(0,0,0,0.4)] p-2.5 md:p-3"
       >
         {/* Popovers rendered at outer container level so overflow-x-auto never clips them */}
         {styleOpen && (
-          <div className="absolute left-3 bottom-full mb-2 w-48 rounded-2xl bg-[#242527] border border-white/15 shadow-2xl p-1.5 z-50">
-            <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider text-white/45">Style Preset</div>
+          <div className="absolute left-3 bottom-full mb-2 w-48 rounded-2xl bg-[#242527] border border-white/15 shadow-xl p-1.5 z-50">
+            <div className="px-2.5 py-1 text-[11px] font-medium text-white/50">Style preset</div>
             {STYLES.map((s) => (
               <button
                 key={s}
@@ -184,8 +184,8 @@ export const PromptBar: React.FC<PromptBarProps> = ({
         )}
 
         {providerOpen && (
-          <div className="absolute left-3 sm:left-auto sm:right-14 bottom-full mb-2 w-64 rounded-2xl bg-[#242527] border border-white/15 shadow-2xl p-1.5 z-50 max-h-[60dvh] overflow-y-auto">
-            <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider text-white/45">AI Models</div>
+          <div className="absolute left-3 sm:left-auto sm:right-14 bottom-full mb-2 w-64 rounded-2xl bg-[#242527] border border-white/15 shadow-xl p-1.5 z-50 max-h-[60dvh] overflow-y-auto">
+            <div className="px-2.5 py-1 text-[11px] font-medium text-white/50">AI models</div>
             {providers.map((p) => (
               <button
                 key={p.id}
@@ -221,7 +221,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
             )}
 
             <div className="my-1.5 border-t border-white/10" />
-            <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider text-white/45">Coding Agents</div>
+            <div className="px-2.5 py-1 text-[11px] font-medium text-white/50">Coding agents</div>
             {['Claude Code', 'OpenCode', 'OpenAI Codex CLI', 'Antigravity'].map((ag) => (
               <button
                 key={ag}
@@ -252,8 +252,8 @@ export const PromptBar: React.FC<PromptBarProps> = ({
         )}
         {/* @ Mention Autocomplete Popover */}
         {mentionOpen && mentionCandidates.length > 0 && (
-          <div className="absolute left-3 bottom-full mb-2 w-64 rounded-2xl bg-[#242527] border border-white/15 shadow-2xl p-1.5 z-40">
-            <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider text-white/45">Reference in prompt</div>
+          <div className="absolute left-3 bottom-full mb-2 w-64 rounded-2xl bg-[#242527] border border-white/15 shadow-xl p-1.5 z-40">
+            <div className="px-2.5 py-1 text-[11px] font-medium text-white/50">Reference in prompt</div>
             {mentionCandidates.map((m) => (
               <button
                 key={m.tag}
@@ -300,7 +300,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
                   type="button"
                   onClick={() => onRemoveAttachment(att.id)}
                   aria-label={`Remove ${att.tag}`}
-                  className="p-0.5 rounded-full hover:bg-rose-500/20 text-white/50 hover:text-rose-300"
+                  className="p-0.5 rounded-lg hover:bg-white/10 text-white/55 hover:text-white"
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -319,7 +319,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
                 <button
                   type="button"
                   onClick={() => onRemoveQueueItem(q.id)}
-                  className="text-white/60 hover:text-rose-300 shrink-0"
+                  className="text-white/60 hover:text-white shrink-0"
                 >
                   <X className="w-3 h-3" />
                 </button>

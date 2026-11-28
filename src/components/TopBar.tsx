@@ -186,9 +186,9 @@ export const TopBar: React.FC<TopBarProps> = ({
                     setDocMenuOpen(false);
                     onClearCanvas();
                   }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-left rounded-xl hover:bg-rose-500/15 text-rose-300"
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-left rounded-xl hover:bg-white/[0.07] text-[#e3e3e3]"
                 >
-                  <Trash2 className="w-3.5 h-3.5" /> Reset project
+                  <Trash2 className="w-3.5 h-3.5 text-white/65" /> Reset project
                 </button>
               </div>
             )}
@@ -333,7 +333,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           >
             <span
               className={`w-2 h-2 rounded-full shrink-0 ${
-                activeProviderConnected ? 'bg-[#7baaf7]' : 'bg-white/30'
+                activeProviderConnected ? 'bg-emerald-400' : 'bg-white/30'
               }`}
             />
             <span className="hidden xl:inline">{activeProviderName}</span>
@@ -385,7 +385,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             <Settings className="w-4 h-4" />
             <span
               className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ${
-                activeProviderConnected ? 'bg-[#7baaf7]' : 'bg-white/30'
+                activeProviderConnected ? 'bg-emerald-400' : 'bg-white/30'
               }`}
             />
           </button>
@@ -470,9 +470,9 @@ export const TopBar: React.FC<TopBarProps> = ({
                 setMobileMenuOpen(false);
                 onClearCanvas();
               }}
-              className="w-full flex items-center gap-2.5 px-3 py-2.5 text-xs text-left rounded-xl text-rose-300 hover:bg-rose-500/15"
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 text-xs text-left rounded-xl text-[#e3e3e3] hover:bg-white/[0.07]"
             >
-              <Trash2 className="w-4 h-4" /> Reset project
+              <Trash2 className="w-4 h-4 text-white/65" /> Reset project
             </button>
           </div>
         )}

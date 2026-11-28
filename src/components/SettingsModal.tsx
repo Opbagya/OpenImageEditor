@@ -596,7 +596,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-xs text-white"
                       >
                         <Copy className="w-3.5 h-3.5" />
-                        {copiedId === ag.id + '-cmd' ? 'Copied!' : 'Copy Cmd'}
+                        {copiedId === ag.id + '-cmd' ? 'Copied' : 'Copy Cmd'}
                       </button>
                       <button
                         type="button"
@@ -604,7 +604,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-[#7baaf7]/20 hover:bg-[#7baaf7]/30 text-xs text-[#9dc0fa]"
                       >
                         <Copy className="w-3.5 h-3.5" />
-                        {copiedId === ag.id + '-prompt' ? 'Copied!' : 'Copy Prompt'}
+                        {copiedId === ag.id + '-prompt' ? 'Copied' : 'Copy Prompt'}
                       </button>
                     </div>
                   </div>

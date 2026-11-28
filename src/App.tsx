@@ -391,7 +391,7 @@ export function App() {
       attachments: prev.attachments.filter((a) => a.id !== attId)
     }));
     setSelectedAttachmentId(null);
-    showToast(`Flattened ${att.tag} onto canvas offline!`);
+    showToast(`Saved ${att.tag} onto canvas`);
   };
 
   const handleExecuteEdit = async (overridePrompt?: string) => {
@@ -440,7 +440,7 @@ export function App() {
           h: 0.7
         };
         setProject((prev) => ({ ...prev, svgOverlays: [...prev.svgOverlays, nextSvg] }));
-        showToast('Added vector SVG overlay from Claude Agent!');
+        showToast('Added vector SVG overlay');
       }
 
       if (res.images?.length > 0) {
@@ -788,7 +788,7 @@ export function App() {
               svgOverlays: []
             }));
             setAdjustOpen(false);
-            showToast('Adjustments saved as new version!');
+            showToast('Adjustments saved as new version');
           }}
           onTransform={async (op) => {
             const flat = await flattenCompositeToDataUrl({

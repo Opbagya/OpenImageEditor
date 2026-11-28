@@ -8,7 +8,6 @@ import {
   Layers,
   MousePointer2,
   Pencil,
-  Sparkles,
   Square,
   Trash2,
   Type,
@@ -79,7 +78,7 @@ const TOOLS: { id: ToolMode; label: string; shortcut: string; icon: React.Compon
   { id: 'circle', label: 'Circle / Oval', shortcut: 'O', icon: Circle },
   { id: 'rect', label: 'Box Select', shortcut: 'R', icon: Square },
   { id: 'lasso', label: 'Lasso Freehand', shortcut: 'L', icon: Lasso },
-  { id: 'magic', label: 'Magic Object', shortcut: 'W', icon: Wand2 },
+  { id: 'magic', label: 'Object Select', shortcut: 'W', icon: Wand2 },
   { id: 'text', label: 'Add Text', shortcut: 'T', icon: Type }
 ];
 
@@ -558,7 +557,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     >
       {/* Desktop Floating Left Tool Rail */}
       {baseImageDataUrl && (
-        <div className="hidden md:flex flex-col gap-1 p-1.5 rounded-2xl bg-[#1e1f20]/95 border border-white/[0.08] shadow-xl absolute left-4 top-1/2 -translate-y-1/2 z-20">
+        <div className="hidden md:flex flex-col gap-1 p-1.5 rounded-2xl bg-[#1e1f20]/95 border border-white/10 shadow-lg absolute left-4 top-1/2 -translate-y-1/2 z-20">
           {TOOLS.map((t) => {
             const Icon = t.icon;
             const active = activeTool === t.id;
@@ -590,7 +589,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 data-tooltip-pos="right"
                 aria-label="Clear all circled / selected annotations"
                 onClick={onClearRegions}
-                className="p-2 rounded-xl text-rose-300/80 hover:bg-rose-500/15"
+                className="p-2 rounded-xl text-white/65 hover:text-white hover:bg-white/[0.08]"
               >
                 <Eraser className="w-4 h-4" />
               </button>
@@ -654,9 +653,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       {/* EMPTY STATE */}
       {!baseImageDataUrl ? (
         <div className="px-4 w-full max-w-md text-center">
-          <div className="rounded-3xl bg-[#1e1f20]/90 border border-white/[0.09] p-6 md:p-8 shadow-2xl space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-rose-500/25 via-violet-500/25 to-blue-500/25 border border-white/10 mx-auto flex items-center justify-center">
-              <Sparkles className="w-6 h-6 text-[#9dc0fa]" />
+          <div className="rounded-3xl bg-[#1e1f20]/90 border border-white/10 p-6 md:p-8 shadow-xl space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-white/[0.05] border border-white/10 mx-auto flex items-center justify-center">
+              <ImagePlus className="w-6 h-6 text-[#9dc0fa]" />
             </div>
             <div>
               <h1 className="text-lg font-semibold text-white">Create or edit any image</h1>
@@ -731,7 +730,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
               touchAction: 'none'
             }}
-            className={`relative select-none shadow-[0_24px_80px_rgba(0,0,0,0.65)] rounded-sm overflow-visible ${
+            className={`relative select-none shadow-[0_16px_48px_rgba(0,0,0,0.45)] rounded-sm overflow-visible ${
               isPinching ? 'transition-none' : 'transition-transform duration-100'
             } ${
               activeTool === 'select'
@@ -1060,7 +1059,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         }
                         data-tooltip="Remove"
                         aria-label="Remove"
-                        className="p-1 rounded-full hover:bg-rose-500/20 text-white/60 hover:text-rose-300"
+                        className="p-1 rounded-lg hover:bg-white/10 text-white/60 hover:text-white"
                       >
                         <Trash2 className="w-3 h-3" />
                       </button>
@@ -1161,7 +1160,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       ? onDeleteAttachment(activeTarget.id)
                       : onDeleteRegion(activeTarget.id)
                   }
-                  className="p-1 rounded-full text-rose-300"
+                  className="p-1 rounded-lg text-white/65 hover:text-white hover:bg-white/10"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -1226,7 +1225,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             <button
               type="button"
               onClick={onClearRegions}
-              className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs whitespace-nowrap shrink-0 bg-rose-500/15 border border-rose-500/30 text-rose-200"
+              className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs whitespace-nowrap shrink-0 bg-white/[0.06] border border-white/15 text-white/85"
             >
               <Eraser className="w-3.5 h-3.5" /> Clear
             </button>
