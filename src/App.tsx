@@ -70,7 +70,11 @@ export function App() {
   const [installPrompt, setInstallPrompt] = useState<{ prompt: () => Promise<void> } | null>(null);
   const [showInstallHint, setShowInstallHint] = useState(() => {
     try {
-      return new URLSearchParams(window.location.search).get('install') === '1';
+      const isStandalone =
+        window.matchMedia?.('(display-mode: standalone)').matches ||
+        Boolean((navigator as unknown as { standalone?: boolean }).standalone);
+      const dismissed = localStorage.getItem('oie_install_dismissed') === '1';
+      return !isStandalone && !dismissed && new URLSearchParams(window.location.search).get('install') === '1';
     } catch {
       return false;
     }
@@ -261,13 +265,16 @@ export function App() {
     }
   };
 
-  // Capture PWA install prompt (for 1-click Windows/Edge/Chrome/Android standalone install)
+  // Capture PWA install prompt (only shown when explicitly requested via ?install=1 and not yet installed/dismissed)
   useEffect(() => {
     const onBeforeInstall = (e: Event) => {
       e.preventDefault();
       setInstallPrompt(e as unknown as { prompt: () => Promise<void> });
     };
     const onInstalled = () => {
+      try {
+        localStorage.setItem('oie_install_dismissed', '1');
+      } catch {}
       setInstallPrompt(null);
       setShowInstallHint(false);
     };
@@ -276,6 +283,28 @@ export function App() {
     return () => {
       window.removeEventListener('beforeinstallprompt', onBeforeInstall);
       window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  // Prevent browser trackpad/touch pinch from force-zooming the whole page (browser menu zoom still works)
+  useEffect(() => {
+    const blockPinchWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+      }
+    };
+    const blockGesture = (e: Event) => {
+      e.preventDefault();
+    };
+    window.addEventListener('wheel', blockPinchWheel, { passive: false });
+    window.addEventListener('gesturestart', blockGesture, { passive: false } as AddEventListenerOptions);
+    window.addEventListener('gesturechange', blockGesture, { passive: false } as AddEventListenerOptions);
+    window.addEventListener('gestureend', blockGesture, { passive: false } as AddEventListenerOptions);
+    return () => {
+      window.removeEventListener('wheel', blockPinchWheel);
+      window.removeEventListener('gesturestart', blockGesture);
+      window.removeEventListener('gesturechange', blockGesture);
+      window.removeEventListener('gestureend', blockGesture);
     };
   }, []);
 
@@ -830,8 +859,8 @@ export function App() {
         }
       />
 
-      {/* Optional 1-Click Install Banner (when arriving via Install Windows/Desktop App link) */}
-      {(installPrompt || showInstallHint) && (
+      {/* Optional 1-Click Install Banner (only shown on ?install=1 before install/dismiss) */}
+      {showInstallHint && (
         <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 px-4 py-2.5 rounded-2xl border border-white/15 bg-[#1e1f20]/95 text-[#e3e3e3] shadow-2xl backdrop-blur-md max-w-[92vw]">
           <span className="text-xs leading-snug">
             {installPrompt
@@ -845,6 +874,9 @@ export function App() {
               type="button"
               onClick={async () => {
                 await installPrompt.prompt();
+                try {
+                  localStorage.setItem('oie_install_dismissed', '1');
+                } catch {}
                 setInstallPrompt(null);
                 setShowInstallHint(false);
               }}
@@ -856,6 +888,9 @@ export function App() {
           <button
             type="button"
             onClick={() => {
+              try {
+                localStorage.setItem('oie_install_dismissed', '1');
+              } catch {}
               setInstallPrompt(null);
               setShowInstallHint(false);
             }}

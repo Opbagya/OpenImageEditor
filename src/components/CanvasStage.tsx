@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Circle,
   Edit3,
@@ -139,6 +139,26 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 }) => {
   const frameRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  const onZoomChangeRef = useRef(onZoomChange);
+  onZoomChangeRef.current = onZoomChange;
+
+  // Non-passive wheel listener so trackpad pinch zooms ONLY the canvas (and stops cleanly at limits) instead of force-zooming the whole page
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const handleWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        const factor = Math.exp(-e.deltaY * 0.01);
+        onZoomChangeRef.current(Number(Math.min(5, Math.max(0.5, zoomRef.current * factor)).toFixed(3)));
+      }
+    };
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => el.removeEventListener('wheel', handleWheel);
+  }, [baseImageDataUrl]);
   const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const pinchRef = useRef<{
     active: boolean;
@@ -682,13 +702,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             if (panDragRef.current) handleStagePointerMove(e);
           }}
           onPointerUp={handleStagePointerUp}
-          onWheel={(e) => {
-            if (e.ctrlKey || e.metaKey) {
-              e.preventDefault();
-              const factor = Math.exp(-e.deltaY * 0.01);
-              onZoomChange(Number(Math.min(5, Math.max(0.5, zoom * factor)).toFixed(3)));
-            }
-          }}
           style={{ touchAction: 'none' }}
           className="relative flex-1 w-full h-full flex items-center justify-center p-3 md:p-8 overflow-hidden"
         >
