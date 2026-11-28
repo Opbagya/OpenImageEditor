@@ -59,8 +59,12 @@ export const PexelsLogo: React.FC<{ className?: string }> = ({ className = 'w-4 
 
 export const PixabayLogo: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
   <svg className={className} viewBox="0 0 24 24" fill="none">
-    <circle cx="12" cy="12" r="12" fill="#02be64" />
-    <path d="M8 6.5h5.2a4.2 4.2 0 0 1 0 8.4H10.5V18H8V6.5zm2.5 5.7h2.7a1.5 1.5 0 0 0 0-3h-2.7v3z" fill="#FFFFFF" />
+    <rect width="24" height="24" rx="5.5" fill="#FFFFFF" />
+    <path
+      fill="#050505"
+      fillRule="evenodd"
+      d="M2 0a2 2 0 0 0-2 2v20a2 2 0 0 0 2 2h20a2 2 0 0 0 2-2V2a2 2 0 0 0-2-2Zm10.193 5.5h2.499l1.967 2.872L18.854 5.5h2.482l-3.579 4.592 3.91 4.813h-2.638l-2.395-3.064-2.15 3.064h-2.579l3.579-4.813zm-5.045.004c1.32.033 2.42.49 3.3 1.371.879.881 1.335 1.986 1.37 3.317-.035 1.331-.491 2.441-1.37 3.328-.88.887-1.98 1.346-3.3 1.38H4.346v3.768H2.5v-8.476c.032-1.33.486-2.436 1.359-3.317.873-.88 1.97-1.338 3.29-1.37Zm0 1.864c-.797.02-1.46.294-1.985.823-.525.53-.797 1.196-.817 2v2.847h2.802c.808-.019 1.476-.294 2.003-.826.528-.532.8-1.206.82-2.02-.02-.805-.292-1.47-.82-2-.527-.53-1.195-.805-2.003-.824Z"
+    />
   </svg>
 );
 
@@ -472,7 +476,7 @@ export const OnlineSearchModal: React.FC<OnlineSearchModalProps> = ({
             onClick={() => handleSourceChange('pixabay')}
             className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl text-xs font-medium transition cursor-pointer ${
               source === 'pixabay'
-                ? 'bg-[#02be64] text-white shadow-md font-semibold'
+                ? 'bg-[#000000] text-white border border-white/20 shadow-md font-semibold'
                 : 'text-white/60 hover:text-white hover:bg-white/[0.06]'
             }`}
           >
