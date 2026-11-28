@@ -14,6 +14,7 @@ import {
   X
 } from 'lucide-react';
 import type { EditRegion, ExportFormat } from '../types';
+import type { CanvasInteractiveOverlay } from './CanvasStage';
 import {
   applyCutoutTouchupStrokes,
   applyPrivacyRedaction,
@@ -40,6 +41,7 @@ interface OfflineToolsModalProps {
   baseHeight: number;
   regions: EditRegion[];
   renderFlattened: () => Promise<{ dataUrl: string; width: number; height: number }>;
+  onOverlayChange: (overlay: CanvasInteractiveOverlay | null) => void;
   onApplyToCanvas: (next: { dataUrl: string; width: number; height: number; label: string }) => void;
 }
 
@@ -79,6 +81,7 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
   baseHeight,
   regions,
   renderFlattened,
+  onOverlayChange,
   onApplyToCanvas
 }) => {
   const [tab, setTab] = useState<OfflineToolTab>('bg');
@@ -89,24 +92,19 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [doneMsg, setDoneMsg] = useState<string | null>(null);
 
-  // 1. Remove BG + Touch-up Brush
+  // 1. Remove BG + Direct-on-Canvas Touch-up Brush
   const [bgFill, setBgFill] = useState<'transparent' | '#ffffff' | '#131314' | '#7baaf7'>('transparent');
   const [rawCutoutUrl, setRawCutoutUrl] = useState<string | null>(null);
   const [editedCutoutUrl, setEditedCutoutUrl] = useState<string | null>(null);
+  const [compositedBgPreview, setCompositedBgPreview] = useState<string | null>(null);
   const [bgBrushMode, setBgBrushMode] = useState<'erase' | 'restore'>('erase');
-  const [bgBrushSize, setBgBrushSize] = useState(26);
+  const [bgBrushSize, setBgBrushSize] = useState(28);
   const [bgStrokes, setBgStrokes] = useState<BrushStroke[]>([]);
-  const [bgCursor, setBgCursor] = useState<{ x: number; y: number } | null>(null);
-  const bgPadRef = useRef<HTMLDivElement>(null);
-  const activeBgStrokeRef = useRef<BrushStroke | null>(null);
 
-  // 2. Privacy Blur
+  // 2. Privacy Blur (Direct-on-Canvas Boxes)
   const [blurMode, setBlurMode] = useState<'pixelate' | 'blur'>('pixelate');
   const [blurStrength, setBlurStrength] = useState(6);
   const [boxes, setBoxes] = useState<BoxRect[]>([]);
-  const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(null);
-  const [dragCurr, setDragCurr] = useState<{ x: number; y: number } | null>(null);
-  const blurImgRef = useRef<HTMLDivElement>(null);
 
   // 3. Resize & Shrink
   const [targetW, setTargetW] = useState(baseWidth);
@@ -124,15 +122,15 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
   const [exifFileName, setExifFileName] = useState<string | null>(null);
   const exifInputRef = useRef<HTMLInputElement>(null);
 
-  // 6. Remove Watermark (Inpaint Brush)
-  const [wmBrushSize, setWmBrushSize] = useState(22);
+  // 6. Remove Watermark (Direct-on-Canvas Inpaint Brush)
+  const [wmBrushSize, setWmBrushSize] = useState(24);
   const [wmStrokes, setWmStrokes] = useState<{ points: { x: number; y: number }[]; sizeNormalized: number }[]>([]);
-  const [wmCursor, setWmCursor] = useState<{ x: number; y: number } | null>(null);
-  const wmPadRef = useRef<HTMLDivElement>(null);
-  const activeWmStrokeRef = useRef<{ points: { x: number; y: number }[]; sizeNormalized: number } | null>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      onOverlayChange(null);
+      return;
+    }
     setErrorMsg(null);
     setDoneMsg(null);
     renderFlattened()
@@ -144,17 +142,100 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
         setTargetH(res.height);
         setRawCutoutUrl(null);
         setEditedCutoutUrl(null);
+        setCompositedBgPreview(null);
         setBgStrokes([]);
+        setBoxes([]);
         setWmStrokes([]);
       })
       .catch(() => {});
-  }, [open, baseWidth, baseHeight, renderFlattened]);
+  }, [open, baseWidth, baseHeight, renderFlattened, onOverlayChange]);
+
+  // Keep composited preview in sync when bgFill or editedCutoutUrl changes
+  useEffect(() => {
+    if (!editedCutoutUrl) {
+      setCompositedBgPreview(null);
+      return;
+    }
+    let cancelled = false;
+    compositeCutoutWithBg(editedCutoutUrl, bgFill)
+      .then((res) => {
+        if (!cancelled) setCompositedBgPreview(res.dataUrl);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [editedCutoutUrl, bgFill]);
+
+  // Sync active canvas overlay so painting/boxing happens directly on the zoomed main canvas
+  useEffect(() => {
+    if (!open || !previewUrl) {
+      onOverlayChange(null);
+      return;
+    }
+
+    if (tab === 'bg' && editedCutoutUrl) {
+      onOverlayChange({
+        mode: 'bg-refine',
+        previewDataUrl: compositedBgPreview || editedCutoutUrl,
+        checkerboard: bgFill === 'transparent',
+        brushMode: bgBrushMode,
+        brushSizePx: bgBrushSize,
+        onAddBrushStroke: async (stroke) => {
+          if (!previewUrl || !rawCutoutUrl) return;
+          const next = [...bgStrokes, { ...stroke, mode: bgBrushMode }];
+          setBgStrokes(next);
+          const updated = await applyCutoutTouchupStrokes(previewUrl, rawCutoutUrl, next);
+          setEditedCutoutUrl(updated);
+        }
+      });
+      return;
+    }
+
+    if (tab === 'blur') {
+      onOverlayChange({
+        mode: 'privacy-blur',
+        blurBoxes: boxes,
+        blurStrength,
+        onAddBlurBox: (box) => setBoxes((prev) => [...prev, box])
+      });
+      return;
+    }
+
+    if (tab === 'watermark-remove') {
+      onOverlayChange({
+        mode: 'watermark-remove',
+        brushSizePx: wmBrushSize,
+        strokes: wmStrokes,
+        onAddBrushStroke: (stroke) => setWmStrokes((prev) => [...prev, stroke])
+      });
+      return;
+    }
+
+    onOverlayChange(null);
+  }, [
+    open,
+    tab,
+    previewUrl,
+    editedCutoutUrl,
+    compositedBgPreview,
+    bgFill,
+    bgBrushMode,
+    bgBrushSize,
+    bgStrokes,
+    rawCutoutUrl,
+    boxes,
+    blurStrength,
+    wmBrushSize,
+    wmStrokes,
+    onOverlayChange
+  ]);
 
   if (!open) return null;
 
   const safeSlug = (projectName || 'image').replace(/[^a-zA-Z0-9_-]+/g, '-').toLowerCase();
 
-  // --- Background Removal + Touch-up Handlers ---
+  // --- 1. Background Removal ---
   const handleRunBg = async () => {
     if (!previewUrl) return;
     setErrorMsg(null);
@@ -165,7 +246,7 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
       setRawCutoutUrl(res.cutoutUrl);
       setEditedCutoutUrl(res.cutoutUrl);
       setBgStrokes([]);
-      setDoneMsg('Cutout ready — brush below to refine edges, or apply.');
+      setDoneMsg('Previewing on canvas — zoom & brush directly on the photo, then click Apply.');
     } catch (e) {
       setErrorMsg((e as Error).message || 'Background removal failed');
     } finally {
@@ -173,54 +254,17 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
     }
   };
 
-  const refreshCutoutPreview = async (nextStrokes: BrushStroke[]) => {
-    if (!previewUrl || !rawCutoutUrl) return;
-    const updated = await applyCutoutTouchupStrokes(previewUrl, rawCutoutUrl, nextStrokes);
-    setEditedCutoutUrl(updated);
-  };
-
-  const handleBgPadPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    const el = bgPadRef.current;
-    if (!el) return;
-    el.setPointerCapture(e.pointerId);
-    const rect = el.getBoundingClientRect();
-    const pt = {
-      x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
-      y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
-    };
-    const sizeNormalized = bgBrushSize / Math.max(120, Math.min(rect.width, rect.height));
-    activeBgStrokeRef.current = { points: [pt], sizeNormalized, mode: bgBrushMode };
-    setBgCursor({ x: e.clientX - rect.left, y: e.clientY - rect.top });
-  };
-
-  const handleBgPadPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const el = bgPadRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    setBgCursor({ x: e.clientX - rect.left, y: e.clientY - rect.top });
-    if (!activeBgStrokeRef.current) return;
-    activeBgStrokeRef.current.points.push({
-      x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
-      y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
-    });
-  };
-
-  const handleBgPadPointerUp = async () => {
-    const stroke = activeBgStrokeRef.current;
-    activeBgStrokeRef.current = null;
-    if (!stroke) return;
-    const next = [...bgStrokes, stroke];
-    setBgStrokes(next);
-    await refreshCutoutPreview(next);
-  };
-
   const handleApplyCutout = async () => {
     if (!editedCutoutUrl) return;
     setBusyMsg('Applying cutout...');
     try {
       const finalImg = await compositeCutoutWithBg(editedCutoutUrl, bgFill);
+      setRawCutoutUrl(null);
+      setEditedCutoutUrl(null);
+      setBgStrokes([]);
+      onOverlayChange(null);
       onApplyToCanvas({ ...finalImg, label: 'Removed Background' });
-      setDoneMsg('Applied to canvas.');
+      setDoneMsg('Saved to canvas.');
     } catch (e) {
       setErrorMsg((e as Error).message);
     } finally {
@@ -228,38 +272,7 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
     }
   };
 
-  // --- Privacy Blur Handlers ---
-  const handleBlurPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    const el = blurImgRef.current;
-    if (!el) return;
-    el.setPointerCapture(e.pointerId);
-    const rect = el.getBoundingClientRect();
-    const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-    setDragStart({ x, y });
-    setDragCurr({ x, y });
-  };
-
-  const handleBlurPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragStart || !blurImgRef.current) return;
-    const rect = blurImgRef.current.getBoundingClientRect();
-    const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-    setDragCurr({ x, y });
-  };
-
-  const handleBlurPointerUp = () => {
-    if (dragStart && dragCurr) {
-      const x = Math.min(dragStart.x, dragCurr.x);
-      const y = Math.min(dragStart.y, dragCurr.y);
-      const w = Math.abs(dragCurr.x - dragStart.x);
-      const h = Math.abs(dragCurr.y - dragStart.y);
-      if (w > 0.015 && h > 0.015) setBoxes((prev) => [...prev, { x, y, w, h }]);
-    }
-    setDragStart(null);
-    setDragCurr(null);
-  };
-
+  // --- 2. Privacy Blur ---
   const handleImportCanvasRegions = () => {
     const imported: BoxRect[] = regions.map((r) => ({
       x: r.bbox.x / Math.max(1, previewW),
@@ -287,7 +300,7 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
     }
   };
 
-  // --- Resize Handlers ---
+  // --- 3. Resize ---
   const handleResize = async (downloadOnly: boolean) => {
     if (!previewUrl) return;
     setErrorMsg(null);
@@ -323,7 +336,7 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
     }
   };
 
-  // --- Convert Handler ---
+  // --- 4. Convert ---
   const handleConvert = async () => {
     if (!previewUrl) return;
     setErrorMsg(null);
@@ -339,7 +352,7 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
     }
   };
 
-  // --- Strip EXIF Handlers ---
+  // --- 5. Strip EXIF ---
   const handleInspectExifFile = async (file: File) => {
     const buf = new Uint8Array(await file.arrayBuffer());
     setExifReport(inspectExifBytes(buf));
@@ -371,41 +384,7 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
     }
   };
 
-  // --- Remove Watermark Brush Handlers ---
-  const handleWmPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    const el = wmPadRef.current;
-    if (!el) return;
-    el.setPointerCapture(e.pointerId);
-    const rect = el.getBoundingClientRect();
-    const pt = {
-      x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
-      y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
-    };
-    const sizeNormalized = wmBrushSize / Math.max(120, Math.min(rect.width, rect.height));
-    activeWmStrokeRef.current = { points: [pt], sizeNormalized };
-    setWmCursor({ x: e.clientX - rect.left, y: e.clientY - rect.top });
-  };
-
-  const handleWmPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const el = wmPadRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    setWmCursor({ x: e.clientX - rect.left, y: e.clientY - rect.top });
-    if (!activeWmStrokeRef.current) return;
-    activeWmStrokeRef.current.points.push({
-      x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
-      y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
-    });
-    // Trigger light re-render for stroke preview
-    setWmStrokes((prev) => [...prev]);
-  };
-
-  const handleWmPointerUp = () => {
-    const s = activeWmStrokeRef.current;
-    activeWmStrokeRef.current = null;
-    if (s) setWmStrokes((prev) => [...prev, s]);
-  };
-
+  // --- 6. Remove Watermark ---
   const handleRunRemoveWatermark = async () => {
     if (!previewUrl || wmStrokes.length === 0) return;
     setErrorMsg(null);
@@ -427,7 +406,7 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
     <aside
       aria-label="Offline Tools"
       style={{ transitionTimingFunction: 'cubic-bezier(0.32, 0.72, 0, 1)' }}
-      className="fixed md:static inset-x-0 bottom-0 md:inset-auto z-40 w-full md:w-[336px] shrink-0 bg-[#161718] border-t md:border-t-0 md:border-r border-white/[0.08] flex flex-col max-h-[72dvh] md:max-h-full rounded-t-3xl md:rounded-none shadow-2xl md:shadow-none transition-[transform,opacity] duration-200"
+      className="fixed md:static inset-x-0 bottom-0 md:inset-auto z-40 w-full md:w-[320px] shrink-0 bg-[#161718] border-t md:border-t-0 md:border-r border-white/[0.08] flex flex-col max-h-[60dvh] md:max-h-full rounded-t-3xl md:rounded-none shadow-2xl md:shadow-none transition-[transform,opacity] duration-200"
     >
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.07] shrink-0">
@@ -445,7 +424,7 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
         </button>
       </div>
 
-      {/* Clean 2-column tool grid (never clips labels) */}
+      {/* Clean 2-column tool grid */}
       <div className="grid grid-cols-2 gap-1.5 p-3 border-b border-white/[0.07] shrink-0">
         {TOOL_TABS.map((t) => {
           const active = tab === t.id;
@@ -471,7 +450,7 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
         })}
       </div>
 
-      {/* Scrollable Tool Body */}
+      {/* Scrollable Tool Controls */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4 pb-safe">
         {!previewUrl && tab !== 'exif' ? (
           <p className="text-xs text-white/50 py-6 text-center">
@@ -479,7 +458,7 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
           </p>
         ) : (
           <>
-            {/* 1. REMOVE BACKGROUND + BRUSH TOUCH-UP */}
+            {/* 1. REMOVE BACKGROUND + DIRECT CANVAS BRUSH */}
             {tab === 'bg' && (
               <div className="space-y-3.5">
                 <div className="space-y-2">
@@ -507,26 +486,28 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={Boolean(busyMsg)}
-                  onClick={handleRunBg}
-                  className="w-full py-2 rounded-xl bg-[#7baaf7] hover:bg-[#93baf9] active:scale-[0.98] text-[#0d1117] text-xs font-semibold disabled:opacity-50 transition-[transform,background-color] duration-150"
-                >
-                  {busyMsg || (editedCutoutUrl ? 'Re-run Auto Cutout' : 'Remove Background')}
-                </button>
-
-                {editedCutoutUrl && (
-                  <div className="pt-3 border-t border-white/[0.07] space-y-2.5">
+                {!editedCutoutUrl ? (
+                  <button
+                    type="button"
+                    disabled={Boolean(busyMsg)}
+                    onClick={handleRunBg}
+                    className="w-full py-2.5 rounded-xl bg-[#7baaf7] hover:bg-[#93baf9] active:scale-[0.98] text-[#0d1117] text-xs font-semibold disabled:opacity-50 transition-[transform,background-color] duration-150"
+                  >
+                    {busyMsg || 'Remove Background'}
+                  </button>
+                ) : (
+                  <div className="pt-3 border-t border-white/[0.07] space-y-3">
                     <div className="flex items-center justify-between">
-                      <span className="text-[12px] font-medium text-white/85">Refine with Brush</span>
+                      <span className="text-[12px] font-medium text-white/90">Refine on Canvas</span>
                       {bgStrokes.length > 0 && (
                         <button
                           type="button"
                           onClick={async () => {
+                            if (!previewUrl || !rawCutoutUrl) return;
                             const next = bgStrokes.slice(0, -1);
                             setBgStrokes(next);
-                            await refreshCutoutPreview(next);
+                            const updated = await applyCutoutTouchupStrokes(previewUrl, rawCutoutUrl, next);
+                            setEditedCutoutUrl(updated);
                           }}
                           className="inline-flex items-center gap-1 text-[11px] text-white/60 hover:text-white"
                         >
@@ -535,11 +516,15 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
                       )}
                     </div>
 
+                    <p className="text-[11px] text-white/50 leading-relaxed">
+                      Zoom in on the photo and paint directly over missed edges or parts to restore. Nothing is saved until you click Apply.
+                    </p>
+
                     <div className="grid grid-cols-2 gap-1.5">
                       <button
                         type="button"
                         onClick={() => setBgBrushMode('erase')}
-                        className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-[12px] border transition ${
+                        className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-[12px] border transition ${
                           bgBrushMode === 'erase'
                             ? 'bg-white/15 border-white/30 text-white'
                             : 'bg-white/[0.03] border-white/[0.07] text-white/65'
@@ -550,7 +535,7 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setBgBrushMode('restore')}
-                        className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-[12px] border transition ${
+                        className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-[12px] border transition ${
                           bgBrushMode === 'restore'
                             ? 'bg-[#7baaf7]/20 border-[#7baaf7]/45 text-[#9dc0fa]'
                             : 'bg-white/[0.03] border-white/[0.07] text-white/65'
@@ -573,44 +558,28 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
                       <span className="tabular-nums w-9 text-right text-white/80">{bgBrushSize}px</span>
                     </div>
 
-                    <div
-                      ref={bgPadRef}
-                      onPointerDown={handleBgPadPointerDown}
-                      onPointerMove={handleBgPadPointerMove}
-                      onPointerUp={handleBgPadPointerUp}
-                      onPointerLeave={() => setBgCursor(null)}
-                      style={{
-                        backgroundImage:
-                          'linear-gradient(45deg, #252629 25%, transparent 25%), linear-gradient(-45deg, #252629 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #252629 75%), linear-gradient(-45deg, transparent 75%, #252629 75%)',
-                        backgroundSize: '14px 14px',
-                        backgroundPosition: '0 0, 0 7px, 7px -7px, -7px 0px'
-                      }}
-                      className="relative rounded-xl overflow-hidden border border-white/10 cursor-none touch-none select-none flex justify-center bg-[#1b1c1f]"
-                    >
-                      <img src={editedCutoutUrl} alt="Cutout refine" className="max-h-52 w-auto block pointer-events-none" />
-                      {bgCursor && (
-                        <div
-                          style={{
-                            left: bgCursor.x,
-                            top: bgCursor.y,
-                            width: bgBrushSize,
-                            height: bgBrushSize
-                          }}
-                          className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 pointer-events-none ${
-                            bgBrushMode === 'erase' ? 'border-white bg-white/15' : 'border-[#7baaf7] bg-[#7baaf7]/20'
-                          }`}
-                        />
-                      )}
+                    <div className="flex gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRawCutoutUrl(null);
+                          setEditedCutoutUrl(null);
+                          setBgStrokes([]);
+                          setDoneMsg(null);
+                        }}
+                        className="px-3 py-2 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] text-xs text-white/80"
+                      >
+                        Discard
+                      </button>
+                      <button
+                        type="button"
+                        disabled={Boolean(busyMsg)}
+                        onClick={handleApplyCutout}
+                        className="flex-1 py-2 rounded-xl bg-[#7baaf7] hover:bg-[#93baf9] active:scale-[0.98] text-[#0d1117] text-xs font-semibold transition-[transform,background-color] duration-150"
+                      >
+                        {busyMsg || 'Apply Cutout'}
+                      </button>
                     </div>
-
-                    <button
-                      type="button"
-                      disabled={Boolean(busyMsg)}
-                      onClick={handleApplyCutout}
-                      className="w-full py-2 rounded-xl bg-white/15 hover:bg-white/25 active:scale-[0.98] text-white text-xs font-semibold transition-[transform,background-color] duration-150"
-                    >
-                      Apply Cutout to Canvas
-                    </button>
                   </div>
                 )}
               </div>
@@ -618,7 +587,11 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
 
             {/* 2. PRIVACY BLUR / PIXELATE */}
             {tab === 'blur' && (
-              <div className="space-y-3">
+              <div className="space-y-3.5">
+                <p className="text-[11px] text-white/55 leading-relaxed">
+                  Drag boxes directly on the photo on the right to blur or pixelate faces, passwords, or license plates.
+                </p>
+
                 <div className="grid grid-cols-2 gap-1.5">
                   {(['pixelate', 'blur'] as const).map((m) => (
                     <button
@@ -650,7 +623,7 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
                 </div>
 
                 <div className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className="text-white/50">Drag boxes below:</span>
+                  <span className="text-white/50 tabular-nums">{boxes.length} box(es) drawn</span>
                   <div className="flex gap-1.5">
                     {regions.length > 0 && (
                       <button
@@ -658,7 +631,7 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
                         onClick={handleImportCanvasRegions}
                         className="px-2 py-1 rounded-md bg-white/[0.08] hover:bg-white/[0.14] text-white/85"
                       >
-                        From Canvas
+                        Use Canvas Boxes
                       </button>
                     )}
                     {boxes.length > 0 && (
@@ -667,44 +640,8 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
                         onClick={() => setBoxes([])}
                         className="px-2 py-1 rounded-md bg-white/[0.06] text-white/65 hover:text-white"
                       >
-                        Clear ({boxes.length})
+                        Clear
                       </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex justify-center bg-black/40 rounded-xl p-2 border border-white/[0.07]">
-                  <div
-                    ref={blurImgRef}
-                    onPointerDown={handleBlurPointerDown}
-                    onPointerMove={handleBlurPointerMove}
-                    onPointerUp={handleBlurPointerUp}
-                    className="relative inline-block max-h-52 select-none touch-none cursor-crosshair overflow-hidden rounded-lg"
-                  >
-                    <img src={previewUrl!} alt="Redact preview" className="max-h-52 w-auto block pointer-events-none" />
-                    {boxes.map((b, i) => (
-                      <div
-                        key={i}
-                        style={{
-                          left: `${b.x * 100}%`,
-                          top: `${b.y * 100}%`,
-                          width: `${b.w * 100}%`,
-                          height: `${b.h * 100}%`,
-                          backdropFilter: `blur(${blurStrength * 1.4}px)`
-                        }}
-                        className="absolute border border-[#7baaf7] bg-white/15"
-                      />
-                    ))}
-                    {dragStart && dragCurr && (
-                      <div
-                        style={{
-                          left: `${Math.min(dragStart.x, dragCurr.x) * 100}%`,
-                          top: `${Math.min(dragStart.y, dragCurr.y) * 100}%`,
-                          width: `${Math.abs(dragCurr.x - dragStart.x) * 100}%`,
-                          height: `${Math.abs(dragCurr.y - dragStart.y) * 100}%`
-                        }}
-                        className="absolute border border-dashed border-white bg-[#7baaf7]/25"
-                      />
                     )}
                   </div>
                 </div>
@@ -713,7 +650,7 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
                   type="button"
                   disabled={boxes.length === 0 || Boolean(busyMsg)}
                   onClick={handleApplyBlur}
-                  className="w-full py-2 rounded-xl bg-[#7baaf7] hover:bg-[#93baf9] active:scale-[0.98] text-[#0d1117] text-xs font-semibold disabled:opacity-40 transition-[transform,background-color] duration-150"
+                  className="w-full py-2.5 rounded-xl bg-[#7baaf7] hover:bg-[#93baf9] active:scale-[0.98] text-[#0d1117] text-xs font-semibold disabled:opacity-40 transition-[transform,background-color] duration-150"
                 >
                   {busyMsg || `Apply to Canvas (${boxes.length})`}
                 </button>
@@ -866,7 +803,7 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
                   type="button"
                   disabled={Boolean(busyMsg)}
                   onClick={handleConvert}
-                  className="w-full py-2 rounded-xl bg-[#7baaf7] hover:bg-[#93baf9] active:scale-[0.98] text-[#0d1117] text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                  className="w-full py-2.5 rounded-xl bg-[#7baaf7] hover:bg-[#93baf9] active:scale-[0.98] text-[#0d1117] text-xs font-semibold inline-flex items-center justify-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>{busyMsg || `Save as .${convFormat.toUpperCase()}`}</span>
@@ -937,7 +874,7 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
                     type="button"
                     disabled={(!previewUrl && !exifFileUrl) || Boolean(busyMsg)}
                     onClick={() => handleStripExif(true)}
-                    className="w-full py-2 rounded-xl bg-[#7baaf7] hover:bg-[#93baf9] text-[#0d1117] text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-40"
+                    className="w-full py-2.5 rounded-xl bg-[#7baaf7] hover:bg-[#93baf9] text-[#0d1117] text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-40"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Strip All &amp; Download</span>
@@ -946,11 +883,11 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
               </div>
             )}
 
-            {/* 6. REMOVE WATERMARK (INPAINT BRUSH) */}
+            {/* 6. REMOVE WATERMARK (DIRECT CANVAS INPAINT BRUSH) */}
             {tab === 'watermark-remove' && (
-              <div className="space-y-3">
+              <div className="space-y-3.5">
                 <p className="text-[11px] text-white/60 leading-relaxed">
-                  Paint over a corner logo, date stamp, or watermark to erase it offline. Works best on clean backgrounds; for complex faces use AI / Coding Agent.
+                  Zoom in and paint directly over a corner logo, date stamp, or watermark on the photo. Works best on clean backgrounds; for complex faces use AI / Coding Agent.
                 </p>
 
                 <div className="flex items-center gap-2 text-[11px] text-white/60">
@@ -975,43 +912,11 @@ export const OfflineToolsModal: React.FC<OfflineToolsModalProps> = ({
                   )}
                 </div>
 
-                <div className="flex justify-center bg-black/40 rounded-xl p-2 border border-white/[0.07]">
-                  <div
-                    ref={wmPadRef}
-                    onPointerDown={handleWmPointerDown}
-                    onPointerMove={handleWmPointerMove}
-                    onPointerUp={handleWmPointerUp}
-                    onPointerLeave={() => setWmCursor(null)}
-                    className="relative inline-block max-h-52 select-none touch-none cursor-none overflow-hidden rounded-lg"
-                  >
-                    <img src={previewUrl!} alt="Watermark remove preview" className="max-h-52 w-auto block pointer-events-none" />
-                    <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none">
-                      {[...wmStrokes, ...(activeWmStrokeRef.current ? [activeWmStrokeRef.current] : [])].map((s, idx) => (
-                        <polyline
-                          key={idx}
-                          fill="none"
-                          stroke="rgba(123, 170, 247, 0.7)"
-                          strokeWidth={Math.max(1.5, s.sizeNormalized * 100)}
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          points={s.points.map((p) => `${p.x * 100},${p.y * 100}`).join(' ')}
-                        />
-                      ))}
-                    </svg>
-                    {wmCursor && (
-                      <div
-                        style={{ left: wmCursor.x, top: wmCursor.y, width: wmBrushSize, height: wmBrushSize }}
-                        className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#7baaf7] bg-[#7baaf7]/20 pointer-events-none"
-                      />
-                    )}
-                  </div>
-                </div>
-
                 <button
                   type="button"
                   disabled={wmStrokes.length === 0 || Boolean(busyMsg)}
                   onClick={handleRunRemoveWatermark}
-                  className="w-full py-2 rounded-xl bg-[#7baaf7] hover:bg-[#93baf9] active:scale-[0.98] text-[#0d1117] text-xs font-semibold disabled:opacity-40 transition-[transform,background-color] duration-150"
+                  className="w-full py-2.5 rounded-xl bg-[#7baaf7] hover:bg-[#93baf9] active:scale-[0.98] text-[#0d1117] text-xs font-semibold disabled:opacity-40 transition-[transform,background-color] duration-150"
                 >
                   {busyMsg || 'Remove Watermark'}
                 </button>

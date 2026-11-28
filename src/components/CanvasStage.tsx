@@ -27,8 +27,22 @@ import type {
 } from '../types';
 import { buildCssFilterString, computeBBox, magicSelectRegion } from '../utils/canvasMath';
 
+export interface CanvasInteractiveOverlay {
+  mode: 'bg-refine' | 'watermark-remove' | 'privacy-blur';
+  previewDataUrl?: string | null;
+  checkerboard?: boolean;
+  brushMode?: 'erase' | 'restore';
+  brushSizePx?: number;
+  strokes?: { points: { x: number; y: number }[]; sizeNormalized: number }[];
+  blurBoxes?: { x: number; y: number; w: number; h: number }[];
+  blurStrength?: number;
+  onAddBrushStroke?: (stroke: { points: { x: number; y: number }[]; sizeNormalized: number }) => void;
+  onAddBlurBox?: (box: { x: number; y: number; w: number; h: number }) => void;
+}
+
 interface CanvasStageProps {
   baseImageDataUrl: string | null;
+  interactiveOverlay?: CanvasInteractiveOverlay | null;
   previousImageDataUrl: string | null;
   canvasWidth: number;
   canvasHeight: number;
@@ -94,6 +108,7 @@ const CROP_PRESETS: { label: string; ratio: number | null }[] = [
 
 export const CanvasStage: React.FC<CanvasStageProps> = ({
   baseImageDataUrl,
+  interactiveOverlay = null,
   previousImageDataUrl,
   canvasWidth,
   canvasHeight,
@@ -197,6 +212,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     | null
   >(null);
   const [comparePos, setComparePos] = useState(50);
+  const [overlayCursor, setOverlayCursor] = useState<{ x: number; y: number } | null>(null);
+  const [overlayStroke, setOverlayStroke] = useState<{ points: { x: number; y: number }[]; sizeNormalized: number } | null>(null);
+  const [overlayBoxStart, setOverlayBoxStart] = useState<{ x: number; y: number } | null>(null);
+  const [overlayBoxCurr, setOverlayBoxCurr] = useState<{ x: number; y: number } | null>(null);
 
   const commitTextDraft = () => {
     if (!textDraft) return;
@@ -765,14 +784,156 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 : 'cursor-crosshair'
             }`}
           >
-            {/* Base image */}
-            <img
-              src={baseImageDataUrl}
-              alt="Canvas"
-              draggable={false}
-              style={{ filter: filterCss }}
-              className="w-full h-full object-contain pointer-events-none block rounded-sm bg-black/20"
-            />
+            {/* Base image (or live tool preview with checkerboard for transparent cutouts) */}
+            <div
+              style={
+                interactiveOverlay?.checkerboard
+                  ? {
+                      backgroundImage:
+                        'linear-gradient(45deg, #252629 25%, transparent 25%), linear-gradient(-45deg, #252629 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #252629 75%), linear-gradient(-45deg, transparent 75%, #252629 75%)',
+                      backgroundSize: '18px 18px',
+                      backgroundPosition: '0 0, 0 9px, 9px -9px, -9px 0px'
+                    }
+                  : undefined
+              }
+              className="w-full h-full rounded-sm bg-black/20 overflow-hidden"
+            >
+              <img
+                src={interactiveOverlay?.previewDataUrl || baseImageDataUrl}
+                alt="Canvas"
+                draggable={false}
+                style={{ filter: filterCss }}
+                className="w-full h-full object-contain pointer-events-none block"
+              />
+            </div>
+
+            {/* Direct-on-Canvas Interactive Brush / Redact Overlay */}
+            {interactiveOverlay && (
+              <div
+                data-overlay-interactive="true"
+                onPointerDown={(e) => {
+                  if (e.button !== 0 || activePointersRef.current.size >= 1) return;
+                  e.stopPropagation();
+                  const rect = frameRef.current?.getBoundingClientRect();
+                  if (!rect || rect.width <= 0 || rect.height <= 0) return;
+                  tryCapturePointer(e.currentTarget, e.pointerId);
+                  const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                  const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+                  setOverlayCursor({ x: nx, y: ny });
+
+                  if (interactiveOverlay.mode === 'privacy-blur') {
+                    setOverlayBoxStart({ x: nx, y: ny });
+                    setOverlayBoxCurr({ x: nx, y: ny });
+                  } else {
+                    const brushPx = interactiveOverlay.brushSizePx || 24;
+                    const sizeNormalized = brushPx / Math.max(80, Math.min(rect.width, rect.height));
+                    setOverlayStroke({ points: [{ x: nx, y: ny }], sizeNormalized });
+                  }
+                }}
+                onPointerMove={(e) => {
+                  const rect = frameRef.current?.getBoundingClientRect();
+                  if (!rect || rect.width <= 0 || rect.height <= 0) return;
+                  const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                  const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+                  setOverlayCursor({ x: nx, y: ny });
+
+                  if (interactiveOverlay.mode === 'privacy-blur' && overlayBoxStart) {
+                    e.stopPropagation();
+                    setOverlayBoxCurr({ x: nx, y: ny });
+                  } else if (overlayStroke) {
+                    e.stopPropagation();
+                    setOverlayStroke((prev) =>
+                      prev ? { ...prev, points: [...prev.points, { x: nx, y: ny }] } : null
+                    );
+                  }
+                }}
+                onPointerUp={(e) => {
+                  if (interactiveOverlay.mode === 'privacy-blur' && overlayBoxStart && overlayBoxCurr) {
+                    e.stopPropagation();
+                    const x = Math.min(overlayBoxStart.x, overlayBoxCurr.x);
+                    const y = Math.min(overlayBoxStart.y, overlayBoxCurr.y);
+                    const w = Math.abs(overlayBoxCurr.x - overlayBoxStart.x);
+                    const h = Math.abs(overlayBoxCurr.y - overlayBoxStart.y);
+                    if (w > 0.01 && h > 0.01) {
+                      interactiveOverlay.onAddBlurBox?.({ x, y, w, h });
+                    }
+                    setOverlayBoxStart(null);
+                    setOverlayBoxCurr(null);
+                  } else if (overlayStroke) {
+                    e.stopPropagation();
+                    interactiveOverlay.onAddBrushStroke?.(overlayStroke);
+                    setOverlayStroke(null);
+                  }
+                }}
+                onPointerLeave={() => setOverlayCursor(null)}
+                className={`absolute inset-0 z-30 touch-none ${
+                  interactiveOverlay.mode === 'privacy-blur' ? 'cursor-crosshair' : 'cursor-none'
+                }`}
+              >
+                {/* Live brush strokes (watermark-remove or active stroke) */}
+                <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none">
+                  {[...(interactiveOverlay.strokes || []), ...(overlayStroke ? [overlayStroke] : [])].map((s, idx) => (
+                    <polyline
+                      key={idx}
+                      fill="none"
+                      stroke={
+                        interactiveOverlay.mode === 'bg-refine' && interactiveOverlay.brushMode === 'erase'
+                          ? 'rgba(255,255,255,0.65)'
+                          : 'rgba(123,170,247,0.65)'
+                      }
+                      strokeWidth={Math.max(0.8, s.sizeNormalized * 100)}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      points={s.points.map((p) => `${p.x * 100},${p.y * 100}`).join(' ')}
+                    />
+                  ))}
+                </svg>
+
+                {/* Live privacy blur boxes */}
+                {(interactiveOverlay.blurBoxes || []).map((b, i) => (
+                  <div
+                    key={i}
+                    style={{
+                      left: `${b.x * 100}%`,
+                      top: `${b.y * 100}%`,
+                      width: `${b.w * 100}%`,
+                      height: `${b.h * 100}%`,
+                      backdropFilter: `blur(${(interactiveOverlay.blurStrength || 6) * 1.4}px)`
+                    }}
+                    className="absolute border border-[#7baaf7] bg-white/15 pointer-events-none"
+                  />
+                ))}
+                {overlayBoxStart && overlayBoxCurr && (
+                  <div
+                    style={{
+                      left: `${Math.min(overlayBoxStart.x, overlayBoxCurr.x) * 100}%`,
+                      top: `${Math.min(overlayBoxStart.y, overlayBoxCurr.y) * 100}%`,
+                      width: `${Math.abs(overlayBoxCurr.x - overlayBoxStart.x) * 100}%`,
+                      height: `${Math.abs(overlayBoxCurr.y - overlayBoxStart.y) * 100}%`
+                    }}
+                    className="absolute border border-dashed border-white bg-[#7baaf7]/20 pointer-events-none"
+                  />
+                )}
+
+                {/* Live circular brush cursor */}
+                {overlayCursor && interactiveOverlay.mode !== 'privacy-blur' && (
+                  <div
+                    style={{
+                      left: `${overlayCursor.x * 100}%`,
+                      top: `${overlayCursor.y * 100}%`,
+                      width: (interactiveOverlay.brushSizePx || 24) / Math.max(0.25, zoom),
+                      height: (interactiveOverlay.brushSizePx || 24) / Math.max(0.25, zoom),
+                      borderWidth: 1.5 / Math.max(0.25, zoom)
+                    }}
+                    className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none ${
+                      interactiveOverlay.mode === 'bg-refine' && interactiveOverlay.brushMode === 'erase'
+                        ? 'border-white bg-white/15'
+                        : 'border-[#7baaf7] bg-[#7baaf7]/20'
+                    }`}
+                  />
+                )}
+              </div>
+            )}
 
             {/* Before / After Compare Overlay */}
             {compareMode && previousImageDataUrl && (

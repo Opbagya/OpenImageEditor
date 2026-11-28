@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TopBar } from './components/TopBar';
-import { CanvasStage } from './components/CanvasStage';
+import { CanvasStage, type CanvasInteractiveOverlay } from './components/CanvasStage';
 import { PromptBar } from './components/PromptBar';
 import { SettingsModal } from './components/SettingsModal';
 import { WelcomeSetupModal } from './components/WelcomeSetupModal';
@@ -99,6 +99,7 @@ export function App() {
   const [settingsTab, setSettingsTab] = useState<'providers' | 'agents'>('providers');
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [canvasOverlay, setCanvasOverlay] = useState<CanvasInteractiveOverlay | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [compareMode, setCompareMode] = useState(false);
   const [cropRect, setCropRect] = useState<CropRect>({ x: 0.08, y: 0.08, w: 0.84, h: 0.84, preset: 'Free' });
@@ -642,6 +643,7 @@ export function App() {
               svgOverlays: project.svgOverlays
             })
           }
+          onOverlayChange={setCanvasOverlay}
           onApplyToCanvas={(res) => {
             setProject((prev) => ({
               ...commitVersion(res.dataUrl, res.width, res.height, res.label, 'offline', prev),
@@ -655,6 +657,7 @@ export function App() {
         <div className="flex-1 min-w-0 min-h-0 flex flex-col">
           <CanvasStage
             baseImageDataUrl={project.baseImageDataUrl}
+            interactiveOverlay={canvasOverlay}
             previousImageDataUrl={previousVersion}
             canvasWidth={project.canvasWidth}
             canvasHeight={project.canvasHeight}
