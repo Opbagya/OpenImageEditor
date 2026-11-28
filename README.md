@@ -1,6 +1,6 @@
 # OpenImageEditor
 
-**Stop typing and praying. Circle what you want to change, drop `@image1` onto the canvas, and edit with any coding agent or AI key — free and open source.**
+**Stop prompting and praying. Circle what you want to change, drop `@image1` onto the canvas, and edit with any coding agent or AI key — free and open source.**
 
 🌐 **[Try Live Web App](https://openimageeditor.onkars.workers.dev/studio/)** · **[Website & Downloads (Mac / Windows / Offline)](https://openimageeditor.onkars.workers.dev)**
 
