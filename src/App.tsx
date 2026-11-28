@@ -84,7 +84,6 @@ export function App() {
   const [selectedTextId, setSelectedTextId] = useState<string | null>(null);
 
   const [prompt, setPrompt] = useState('');
-  const [stylePreset, setStylePreset] = useState('None');
   const [isRunning, setIsRunning] = useState(false);
   const [variants, setVariants] = useState<string[]>([]);
 
@@ -420,7 +419,6 @@ export function App() {
       const res = await runAiEdit(serverAvailable, {
         providerId: providersState?.activeProvider,
         prompt: overridePrompt ?? prompt,
-        style: stylePreset,
         baseImageDataUrl: project.baseImageDataUrl,
         maskDataUrl,
         annotatedDataUrl,
@@ -713,8 +711,6 @@ export function App() {
           <PromptBar
             prompt={prompt}
             onChangePrompt={setPrompt}
-            stylePreset={stylePreset}
-            onChangeStylePreset={setStylePreset}
             attachments={project.attachments}
             onSelectAttachment={(id) => {
               setSelectedAttachmentId(id);

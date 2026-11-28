@@ -4,7 +4,6 @@ import {
   AtSign,
   ChevronDown,
   Languages,
-  Palette,
   Pencil,
   Plus,
   X,
@@ -16,8 +15,6 @@ import type { AttachmentItem, CustomKeyConfig, EditRegion, ProviderInfo, QueuedE
 interface PromptBarProps {
   prompt: string;
   onChangePrompt: (val: string) => void;
-  stylePreset: string;
-  onChangeStylePreset: (val: string) => void;
   attachments: AttachmentItem[];
   onSelectAttachment: (id: string) => void;
   onToggleAttachmentMode: (id: string) => void;
@@ -40,23 +37,9 @@ interface PromptBarProps {
   hasBaseImage: boolean;
 }
 
-const STYLES = [
-  'None',
-  'Photorealistic',
-  'Studio Product',
-  'Editorial',
-  'Cinematic',
-  'Minimalist Vector',
-  '3D Isometric',
-  'Anime',
-  'Watercolor'
-];
-
 export const PromptBar: React.FC<PromptBarProps> = ({
   prompt,
   onChangePrompt,
-  stylePreset,
-  onChangeStylePreset,
   attachments,
   onSelectAttachment,
   onToggleAttachmentMode,
@@ -78,7 +61,6 @@ export const PromptBar: React.FC<PromptBarProps> = ({
   onPickVariant,
   hasBaseImage
 }) => {
-  const [styleOpen, setStyleOpen] = useState(false);
   const [providerOpen, setProviderOpen] = useState(false);
   const [mentionOpen, setMentionOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -87,7 +69,6 @@ export const PromptBar: React.FC<PromptBarProps> = ({
   useEffect(() => {
     const close = (e: MouseEvent) => {
       if (boxRef.current && !boxRef.current.contains(e.target as Node)) {
-        setStyleOpen(false);
         setProviderOpen(false);
         setMentionOpen(false);
       }
@@ -162,27 +143,6 @@ export const PromptBar: React.FC<PromptBarProps> = ({
         className="relative w-full max-w-3xl rounded-[24px] bg-[#1e1f20]/95 border border-white/10 shadow-[0_12px_32px_rgba(0,0,0,0.4)] p-2.5 md:p-3"
       >
         {/* Popovers rendered at outer container level so overflow-x-auto never clips them */}
-        {styleOpen && (
-          <div className="absolute left-3 bottom-full mb-2 w-48 rounded-2xl bg-[#242527] border border-white/15 shadow-xl p-1.5 z-50">
-            <div className="px-2.5 py-1 text-[11px] font-medium text-white/50">Style preset</div>
-            {STYLES.map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => {
-                  onChangeStylePreset(s);
-                  setStyleOpen(false);
-                }}
-                className={`w-full text-left px-3 py-1.5 rounded-xl text-xs ${
-                  stylePreset === s ? 'bg-[#7baaf7]/20 text-[#9dc0fa]' : 'text-white/80 hover:bg-white/[0.08]'
-                }`}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
-        )}
-
         {providerOpen && (
           <div className="absolute left-3 sm:left-auto sm:right-14 bottom-full mb-2 w-64 rounded-2xl bg-[#242527] border border-white/15 shadow-xl p-1.5 z-50 max-h-[60dvh] overflow-y-auto">
             <div className="px-2.5 py-1 text-[11px] font-medium text-white/50">AI models</div>
@@ -392,25 +352,6 @@ export const PromptBar: React.FC<PromptBarProps> = ({
               </button>
             )}
 
-            {/* Style Picker */}
-            <button
-              type="button"
-              onClick={() => {
-                setStyleOpen((v) => !v);
-                setProviderOpen(false);
-                setMentionOpen(false);
-              }}
-              data-tooltip="Visual style preset"
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs whitespace-nowrap shrink-0 transition ${
-                stylePreset !== 'None'
-                  ? 'bg-[#7baaf7]/20 text-[#9dc0fa] border border-[#7baaf7]/35'
-                  : 'bg-white/[0.05] hover:bg-white/[0.11] text-white/80'
-              }`}
-            >
-              <Palette className="w-3.5 h-3.5" />
-              <span>{stylePreset === 'None' ? 'Style' : stylePreset}</span>
-            </button>
-
             {/* Quick In-Image Text / Translate preset */}
             {hasBaseImage && (
               <button
@@ -435,7 +376,6 @@ export const PromptBar: React.FC<PromptBarProps> = ({
               type="button"
               onClick={() => {
                 setProviderOpen((v) => !v);
-                setStyleOpen(false);
                 setMentionOpen(false);
               }}
               data-tooltip="Switch AI model or Coding Agent"
