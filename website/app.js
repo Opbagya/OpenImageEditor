@@ -2,17 +2,13 @@
   var cfg = window.OIE_CONFIG || {};
   var repo = cfg.githubRepo || 'Opbagya/OpenImageEditor';
 
-  // Wire GitHub links centrally from config.js
+  // Wire GitHub links
   var repoUrl = 'https://github.com/' + repo;
-  var releaseUrl = repoUrl + '/releases/latest';
   document.querySelectorAll('[data-gh-repo]').forEach(function (el) {
     el.setAttribute('href', repoUrl);
   });
-  document.querySelectorAll('[data-gh-releases]').forEach(function (el) {
-    el.setAttribute('href', releaseUrl);
-  });
 
-  // Populate full SHA-256 strings when available
+  // Populate SHA-256 checksums
   if (cfg.sha256) {
     document.querySelectorAll('[data-hash]').forEach(function (el) {
       var key = el.getAttribute('data-hash');
@@ -22,28 +18,17 @@
     });
   }
 
-  // Highlight visitor's detected OS card & update hero Download button
+  // Highlight visitor's detected OS card
   var detectedOs = document.documentElement.dataset.os || 'mac';
   var osCard = document.querySelector('[data-os-card="' + detectedOs + '"]');
   if (osCard) osCard.classList.add('highlighted');
-
-  var dlBtn = document.querySelector('[data-primary-dl]');
-  var dlLabel = document.querySelector('[data-primary-dl-label]');
-  if (dlBtn && dlLabel) {
-    dlLabel.textContent = 'Download';
-    dlBtn.setAttribute('href', '#downloads');
-    dlBtn.removeAttribute('download');
-  }
 
   // Light / Dark theme toggle
   var themeBtn = document.querySelector('[data-theme-toggle]');
   if (themeBtn) {
     themeBtn.addEventListener('click', function () {
       var root = document.documentElement;
-      var current = root.dataset.theme;
-      if (!current) {
-        current = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-      }
+      var current = root.dataset.theme || 'dark';
       var next = current === 'dark' ? 'light' : 'dark';
       root.dataset.theme = next;
       try {
@@ -52,43 +37,29 @@
     });
   }
 
-  // Hero command switcher + copy button
-  var cmdBar = document.querySelector('[data-cmd-bar]');
-  if (cmdBar) {
-    var pick = cmdBar.querySelector('.cmd-pick');
-    var labelEl = cmdBar.querySelector('[data-cmd-label]');
-    var codeEl = cmdBar.querySelector('[data-cmd-text]');
-    var copyBtn = cmdBar.querySelector('[data-copy-btn]');
-
-    pick.addEventListener('click', function (e) {
-      e.stopPropagation();
-      var open = cmdBar.classList.toggle('open');
-      pick.setAttribute('aria-expanded', open ? 'true' : 'false');
-    });
-
-    cmdBar.querySelectorAll('.cmd-menu button').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        labelEl.textContent = btn.getAttribute('data-label') || 'Run';
-        codeEl.textContent = btn.getAttribute('data-cmd') || '';
-        cmdBar.classList.remove('open');
-        pick.setAttribute('aria-expanded', 'false');
+  // Interactive Demo Reel switcher
+  var reelTabs = document.querySelectorAll('[data-reel-src]');
+  var reelImg = document.querySelector('[data-reel-img]');
+  var reelCap = document.querySelector('[data-reel-caption]');
+  var reelFrame = document.querySelector('.reel-frame');
+  if (reelTabs.length && reelImg) {
+    reelTabs.forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        reelTabs.forEach(function (t) { t.classList.remove('active'); });
+        tab.classList.add('active');
+        var src = tab.getAttribute('data-reel-src');
+        var cap = tab.getAttribute('data-reel-cap') || '';
+        reelImg.style.opacity = '0.35';
+        setTimeout(function () {
+          reelImg.src = src;
+          reelImg.style.opacity = '1';
+        }, 90);
+        if (reelCap) reelCap.textContent = cap;
+        if (reelFrame) {
+          reelFrame.setAttribute('data-zoom-src', src);
+          reelFrame.setAttribute('data-zoom-title', cap);
+        }
       });
-    });
-
-    document.addEventListener('click', function () {
-      cmdBar.classList.remove('open');
-      pick.setAttribute('aria-expanded', 'false');
-    });
-
-    copyBtn.addEventListener('click', function () {
-      var text = codeEl.textContent || '';
-      if (navigator.clipboard && text) {
-        navigator.clipboard.writeText(text).catch(function () {});
-      }
-      copyBtn.style.color = 'var(--safe)';
-      setTimeout(function () {
-        copyBtn.style.color = '';
-      }, 1200);
     });
   }
 
@@ -107,10 +78,7 @@
       });
     });
 
-    lbClose.addEventListener('click', function () {
-      dialog.close();
-    });
-
+    if (lbClose) lbClose.addEventListener('click', function () { dialog.close(); });
     dialog.addEventListener('click', function (e) {
       if (e.target === dialog) dialog.close();
     });

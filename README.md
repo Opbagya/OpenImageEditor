@@ -1,47 +1,64 @@
 # OpenImageEditor
 
-Stop prompting and praying. Circle what you want to change, drop reference photos onto the canvas, and edit with any AI key or coding agent — free and open source.
+**Circle anything. Edit with your own AI.**
 
-[Try Live Web App](https://openimageeditor.onkars.workers.dev/studio/) · [Website & Downloads](https://openimageeditor.onkars.workers.dev)
+OpenImageEditor is a local-first, open-source AI image studio. Circle the exact object you want to change, drop reference photos onto the canvas as `@image1`, and edit using your own API keys or local coding agents — with zero subscriptions.
 
-<img src="website/images/hero-studio.webp" alt="OpenImageEditor Studio" width="640" />
+[Open Web App](https://openimageeditor.onkars.workers.dev/studio/) · [Website & Installers](https://openimageeditor.onkars.workers.dev)
 
-## Why OpenImageEditor?
+<img src="website/images/v2/demo-circle-sunglasses.jpg" alt="OpenImageEditor live demo — circle sunglasses to swap to Ray-Ban aviators" width="760" />
 
-1. Target and edit instead of guessing
+---
 
-In ChatGPT or Gemini, you type a prompt and hope it does not ruin the rest of your photo. In OpenImageEditor, you circle or box the exact spot you want changed, and everything else stays untouched.
+## Features
 
-<img src="website/images/feature-pencil.webp" alt="Circle what to edit" width="640" />
+### 1. Circle-to-Edit & 100% Face Preservation
+Draw a Circle, Rectangle, Lasso, or Pencil stroke around the exact region you want changed. OpenImageEditor enforces strict identity and facial-structure preservation so faces and unedited pixels stay untouched.
 
-You can also drop reference photos directly onto the canvas as @image1 or @image2 so the AI sees what you want and where it belongs.
+| Before (Circle & Prompt) | After (Ray-Ban Aviators, Face Preserved) |
+| --- | --- |
+| <img src="website/images/v2/demo-circle-sunglasses.jpg" alt="Circle sunglasses and prompt" width="380" /> | <img src="website/images/v2/demo-aviators-result.jpg" alt="Ray-Ban aviators result with preserved face" width="380" /> |
 
-<img src="website/images/feature-attach.webp" alt="Drop @image1 onto canvas" width="640" />
+### 2. Smart Object Scan & One-Click Swap
+Click **Smart Scan** on the left tool rail to detect people, glasses, cars, and objects automatically. Select any detected element to move, remove, or swap it cleanly.
 
-2. Use any coding agent or AI key
+| Smart Object Scan | Swapped Result |
+| --- | --- |
+| <img src="website/images/v2/demo-smart-scan.jpg" alt="Smart object scan detecting elements" width="380" /> | <img src="website/images/v2/demo-urus-result.jpg" alt="Detected car swapped into a black Lamborghini Urus" width="380" /> |
 
-No lock-in to one company. Run one command locally and OpenImageEditor detects Antigravity, Claude Code, OpenCode, or Codex so you can type edits right inside the editor without an API key.
+### 3. Drop `@image1` Layers & Live Web Inspiration
+Open **Pinterest**, **Google Images**, or **Pexels** directly from the prompt bar, drag photos onto your canvas as `@image1` / `@image2`, or flatten them offline.
 
-<img src="website/images/feature-agents.webp" alt="Connect coding agents" width="640" />
+<img src="website/images/feature-attach.webp" alt="Drop @image1 onto canvas" width="680" />
 
-Or paste your own API key for Gemini, OpenAI, Claude, or any custom server. Keys stay on your own device.
+### 4. Local Coding Agents & Sealed BYOK Vault
+Use **Antigravity**, **Claude Code**, **OpenAI Codex CLI**, or **OpenCode** directly inside the editor — edits push live to your canvas via WebSocket. Or connect your own **Google Gemini**, **OpenAI**, **Anthropic**, or custom endpoint; keys stay encrypted with **AES-256-GCM** in `~/.openimageeditor/vault.json`.
 
-<img src="website/images/feature-byok.webp" alt="Bring your own AI key" width="640" />
+<img src="website/images/feature-agents.webp" alt="Coding Agents panel" width="680" />
+<img src="website/images/feature-byok.webp" alt="Encrypted BYOK Vault" width="680" />
 
-3. Built-in offline tools
+### 5. Offline Tools & Mobile Home Screen App
+Crop, rotate, adjust colors, add text layers, compare before/after, and export to PNG, JPEG, WebP, TIFF, BMP, SVG, and ICO up to 4K completely offline. Install on **iOS** or **Android** straight from the browser.
 
-Click Tools on the left to use Background Remover (with an Erase and Restore brush), Privacy Blur, Resize and Shrink under a file size limit, Format Converter (PNG, JPEG, WebP, PDF, ICO, AVIF, TIFF, BMP, SVG), Strip GPS and Camera Info, and Remove Watermark.
+<img src="website/images/feature-mobile.webp" alt="Mobile PWA layout" width="260" />
 
-Works on desktop and mobile:
+---
 
-<img src="website/images/feature-mobile.webp" alt="Mobile layout" width="260" />
+## Install
 
-## Quick Start
+### Mac (1-Line Terminal Install — Zero Gatekeeper Popups)
+Installs `OpenImageEditor.app` into `/Applications`, registers it in Spotlight (`Cmd + Space`), and launches the studio:
+```bash
+curl -fsSL https://openimageeditor.onkars.workers.dev/install.sh | bash
+```
 
-Run locally on Mac, Windows, or Linux:
+### Windows (PowerShell)
+Installs to `%LOCALAPPDATA%\OpenImageEditor`, adds a Desktop shortcut, and launches:
+```powershell
+irm https://openimageeditor.onkars.workers.dev/install.ps1 | iex
+```
 
+### Run via npx
 ```bash
 npx -y github:Opbagya/OpenImageEditor open .
 ```
-
-Or download the app for Mac, Windows, or Offline Web App at [openimageeditor.onkars.workers.dev](https://openimageeditor.onkars.workers.dev/#downloads).

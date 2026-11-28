@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="color-scheme" content="light dark" />
+  <meta name="color-scheme" content="dark light" />
   <script>
     try {
       var t = localStorage.getItem('oie-theme');
@@ -18,15 +18,16 @@
       document.documentElement.dataset.os = os;
     } catch (e) {}
   </script>
-  <title>OpenImageEditor | The open source AI image editor</title>
-  <meta name="description" content="Circle anything to edit it, drop photos right onto your canvas as @image1, and use your own AI keys or coding agent offline on Windows, Mac, iOS, and Android." />
-  <link rel="preload" href="./images/hero-studio.webp" as="image" type="image/webp" />
+  <title>OpenImageEditor | Circle anything. Edit with your own AI.</title>
+  <meta name="description" content="Open-source local-first AI image studio. Circle sunglasses or cars to edit, drop @image1 layers, and connect your own API keys or coding agents." />
+  <link rel="preload" href="./images/v2/demo-circle-sunglasses.jpg" as="image" type="image/jpeg" />
   <link rel="icon" href="./icon.svg?v=3" type="image/svg+xml" />
   <link rel="manifest" href="./studio/manifest.webmanifest" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <a class="skip-link" href="#top">Skip to content</a>
+
   <header class="top">
     <div class="wrap top-inner">
       <a class="brand" href="#top">
@@ -35,9 +36,9 @@
       </a>
 
       <nav class="nav" aria-label="Main">
-        <a href="#features">Features</a>
-        <a href="#screenshots">Screenshots</a>
-        <a href="#downloads">Downloads</a>
+        <a href="#reel">Demo Reel</a>
+        <a href="#features">Workflow</a>
+        <a href="#downloads">Install</a>
         <a href="#faq">FAQ</a>
       </nav>
 
@@ -65,208 +66,145 @@
   </header>
 
   <main id="top">
-    <!-- Hero -->
-    <section class="hero">
+    <!-- Cinematic Hero -->
+    <section class="hero" id="reel">
       <div class="wrap">
-        <div class="hero-head">
-          <h1>Edit any photo with your own AI</h1>
-          <p class="sub">
-            Circle anything to edit it, drop photos right onto your canvas, and run everything offline on your own device with your own API keys or coding agent.
-          </p>
-        </div>
-
-        <div class="hero-actions">
-          <div class="cmd-bar" data-cmd-bar>
-            <button class="cmd-pick" type="button" aria-haspopup="menu" aria-expanded="false">
-              <span data-cmd-label>Run</span>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="m6 9 6 6 6-6" />
-              </svg>
-            </button>
-            <code class="cmd-code" data-cmd-text>npx -y github:Opbagya/OpenImageEditor open</code>
-            <button class="cmd-copy" type="button" data-copy-btn aria-label="Copy command">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="9" y="9" width="12" height="12" rx="2" />
-                <path d="M5 15V5a2 2 0 0 1 2-2h10" />
-              </svg>
-            </button>
-
-            <div class="cmd-menu" role="menu">
-              <button type="button" role="menuitem" data-label="Run" data-cmd="npx -y github:Opbagya/OpenImageEditor open">
-                <strong>Start Studio locally (Option B)</strong>
-                <small>npx -y github:Opbagya/OpenImageEditor open</small>
-              </button>
-              <button type="button" role="menuitem" data-label="Phone" data-cmd="npx -y github:Opbagya/OpenImageEditor open --lan">
-                <strong>Open with iPhone &amp; Android Wi-Fi PIN</strong>
-                <small>npx -y github:Opbagya/OpenImageEditor open --lan</small>
-              </button>
-              <button type="button" role="menuitem" data-label="Agent" data-cmd="Read .openimageeditor/SKILL.md and edit this image">
-                <strong>Prompt for Claude / OpenCode / Antigravity</strong>
-                <small>Read .openimageeditor/SKILL.md...</small>
-              </button>
-            </div>
+        <div class="hero-top">
+          <div>
+            <span class="eyebrow">Local-first · BYOK · Coding Agents</span>
+            <h1>Circle anything.<br />Edit with your own AI.</h1>
           </div>
 
-          <a class="btn solid" href="./studio/">
-            <span>Open Web App</span>
-          </a>
-
-          <a class="btn" href="#downloads" data-primary-dl>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" y1="15" x2="12" y2="3" />
-            </svg>
-            <span data-primary-dl-label>Download</span>
-          </a>
+          <div class="hero-right">
+            <p class="hero-sub">
+              Precision photo editing on your own machine. Circle objects to swap them, drop <code>@image1</code> layers, and preserve faces 100%.
+            </p>
+            <div class="hero-cta-row">
+              <a class="btn solid" href="./studio/">Open Web App</a>
+              <a class="btn" href="#downloads">Install Locally</a>
+            </div>
+          </div>
         </div>
 
-        <figure class="hero-shot" style="margin: 0;">
-          <img src="./images/hero-studio.webp" width="2720" height="1680" fetchpriority="high" decoding="async" alt="OpenImageEditor workspace editing a snowy mountain portrait with a selected sunglasses box and inline prompt popover" />
-        </figure>
+        <!-- Interactive Video Reel Showcase -->
+        <div class="reel-stage">
+          <div class="reel-bar">
+            <div class="reel-tabs" role="tablist" aria-label="Demo scenes from OpenImageEditor">
+              <button class="reel-tab active" type="button" data-reel-src="./images/v2/demo-circle-sunglasses.jpg" data-reel-cap="01 · Circle sunglasses &rarr; &quot;change my wayfarers to rayban aviators&quot;">01 · Circle &amp; Prompt</button>
+              <button class="reel-tab" type="button" data-reel-src="./images/v2/demo-aviators-result.jpg" data-reel-cap="02 · Ray-Ban Aviators applied with 100% face preservation">02 · Aviators Result</button>
+              <button class="reel-tab" type="button" data-reel-src="./images/v2/demo-smart-scan.jpg" data-reel-cap="03 · Smart Scan detects background vehicles &amp; objects automatically">03 · Smart Scan</button>
+              <button class="reel-tab" type="button" data-reel-src="./images/v2/demo-car-prompt.jpg" data-reel-cap="04 · Click detected car &rarr; swap G-Wagon for another vehicle">04 · Object Swap</button>
+              <button class="reel-tab" type="button" data-reel-src="./images/v2/demo-urus-result.jpg" data-reel-cap="05 · Black Lamborghini Urus seamlessly blended into snowy scene">05 · Urus Result</button>
+            </div>
+            <span class="reel-caption" data-reel-caption>01 · Circle sunglasses &rarr; &quot;change my wayfarers to rayban aviators&quot;</span>
+          </div>
+          <div class="reel-frame" data-zoom-src="./images/v2/demo-circle-sunglasses.jpg" data-zoom-title="OpenImageEditor Live Demo">
+            <img data-reel-img src="./images/v2/demo-circle-sunglasses.jpg" width="1600" height="900" fetchpriority="high" decoding="async" alt="OpenImageEditor live demo showing circled sunglasses with inline prompt bar" />
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- What is OpenImageEditor? -->
+    <!-- Asymmetric Workflow Showcase -->
     <section class="section" id="features">
-      <div class="wrap split-intro">
-        <div>
-          <h2>What is OpenImageEditor?</h2>
-          <p>
-            A free, open-source photo editor inspired by Google Pics and OpenFilm. It runs directly on your computer or phone with no monthly fee and no cloud account.
-          </p>
-          <a class="btn small" href="#downloads">Choose your device &rarr;</a>
-        </div>
-
-        <ol class="plain-list">
-          <li>
-            <b>Circle anything with a pencil</b>
-            <span>Draw a circle, box, or freehand line over any part of a photo and type what you want changed. The rest of the photo stays untouched.</span>
-          </li>
-          <li>
-            <b>Attach photos as @image1, @image2</b>
-            <span>Drop images from Pinterest or your folder straight onto the canvas. Drag them where they belong and type <code>@image1</code> so the AI never gets confused.</span>
-          </li>
-          <li>
-            <b>Bring your own AI keys (BYOK)</b>
-            <span>Paste your own key for Gemini, OpenAI, Claude, or add any custom API endpoint under Your own key.</span>
-          </li>
-          <li>
-            <b>Connect your own coding agent</b>
-            <span>Run one setup command once — OpenImageEditor auto-detects Antigravity, Claude Code, OpenCode, or Codex and lets you type edits right inside the editor.</span>
-          </li>
-          <li>
-            <b>Open and save every format</b>
-            <span>Works with PNG, JPEG, WebP, HEIC (iPhone), PSD (Photoshop), TIFF, SVG, AVIF, GIF, BMP, ICO, and PDF, with 2K and 4K export.</span>
-          </li>
-          <li>
-            <b>Scan &amp; isolate elements with AI</b>
-            <span>Click the Scan icon to highlight objects in your photo with a glowing border, then click any element to edit, drag-to-move, or remove it cleanly.</span>
-          </li>
-        </ol>
-      </div>
-    </section>
-
-    <!-- Feature Screenshots -->
-    <section class="section" id="screenshots">
       <div class="wrap">
         <div class="sec-head">
-          <h2>See every feature in action</h2>
-          <p>Real screenshots from the app. Click any image to inspect it larger.</p>
+          <h2>Built like a studio, not a prompt box</h2>
+          <p>Real frames from the workflow — circle edits, smart object detection, live web photo drag-and-drop, and encrypted local keys.</p>
         </div>
 
-        <div class="shots-grid">
-          <article class="shot-card featured">
-            <div class="shot-media" data-zoom-src="./images/feature-pencil.webp" data-zoom-title="Circle anything with Pencil">
-              <img src="./images/feature-pencil.webp" width="2720" height="1680" decoding="async" alt="Freehand pencil circle drawn around a red scarf with a popup saying Make the scarf deep forest green wool" loading="lazy" />
+        <div class="bento">
+          <!-- Full-width Feature 1: Circle + Identity Lock -->
+          <article class="bento-card full">
+            <div class="bento-media" data-zoom-src="./images/v2/demo-aviators-result.jpg" data-zoom-title="Circle to Edit with 100% Face Preservation">
+              <img src="./images/v2/demo-aviators-result.jpg" width="1600" height="900" loading="lazy" alt="Portrait after swapping wayfarers for Ray-Ban aviators while preserving face structure" />
             </div>
-            <div class="shot-body">
-              <h3>1. Circle what you want to change</h3>
-              <p>Pick the Pencil, Box, or Object Select tool. Highlight the exact spot on your photo, type your change, and press Add or Go.</p>
-            </div>
-          </article>
-
-          <article class="shot-card">
-            <div class="shot-media" data-zoom-src="./images/feature-attach.webp" data-zoom-title="Drop and position @image1">
-              <img src="./images/feature-attach.webp" width="2720" height="1680" decoding="async" alt="Headphones image dropped onto the portrait canvas with dashed highlight border, @image1 tag, and bottom attachment bar" loading="lazy" />
-            </div>
-            <div class="shot-body">
-              <h3>2. Drop photos as @image1, @image2</h3>
-              <p>Every attached photo gets an automatic name like <code>@image1</code> and shows up on the canvas with a soft border so you can move, resize, flatten, or mention it.</p>
+            <div class="bento-body">
+              <span class="bento-kicker">01 · Precision Masks</span>
+              <h3>Circle, lasso, or draw — keep the face intact</h3>
+              <p>Highlight exact regions with Circle, Rectangle, Lasso, or Pencil. Every AI call enforces strict identity and facial-structure preservation outside your selection.</p>
             </div>
           </article>
 
-          <article class="shot-card">
-            <div class="shot-media" data-zoom-src="./images/feature-byok.webp" data-zoom-title="Your Own AI Keys (BYOK)">
-              <img src="./images/feature-byok.webp" width="2720" height="1680" decoding="async" alt="Settings panel showing Google Gemini, OpenAI, and Anthropic Claude API key inputs and direct get-key links" loading="lazy" />
+          <!-- Wide Feature 2: Smart Object Scan -->
+          <article class="bento-card wide">
+            <div class="bento-media" data-zoom-src="./images/v2/demo-urus-result.jpg" data-zoom-title="Smart Object Scan & Instant Swap">
+              <img src="./images/v2/demo-urus-result.jpg" width="1600" height="900" loading="lazy" alt="Detected background car swapped into a black Lamborghini Urus" />
             </div>
-            <div class="shot-body">
-              <h3>3. Safe API keys with direct links</h3>
-              <p>Click <strong>Get Key</strong> inside Settings for Google Gemini, OpenAI, or Claude, or configure <strong>Your own key</strong> with any custom endpoint.</p>
-            </div>
-          </article>
-
-          <article class="shot-card">
-            <div class="shot-media" data-zoom-src="./images/feature-agents.webp" data-zoom-title="Connect Coding Agents">
-              <img src="./images/feature-agents.webp" width="2720" height="1680" decoding="async" alt="Coding Agents tab with one-click copy commands for Claude Code, OpenCode, OpenAI Codex CLI, and Antigravity" loading="lazy" />
-            </div>
-            <div class="shot-body">
-              <h3>4. Connect Claude, OpenCode, or Antigravity</h3>
-              <p>Copy a single command to link your coding agent. Agents can inspect your circled areas and push edits live without ever seeing your raw API keys.</p>
+            <div class="bento-body">
+              <span class="bento-kicker">02 · Smart Object Scan</span>
+              <h3>One-click element detection &amp; replacement</h3>
+              <p>Scan the canvas to isolate people, sunglasses, or vehicles. Click any detected box to move, remove, or swap it cleanly.</p>
             </div>
           </article>
 
-          <article class="shot-card">
-            <div class="shot-media contain" data-zoom-src="./images/feature-mobile.webp" data-zoom-title="Phone Layout (iOS & Android)">
-              <img src="./images/feature-mobile.webp" width="780" height="1600" decoding="async" alt="OpenImageEditor mobile layout running cleanly on a 390px phone screen with bottom attachment bar and tool strip" loading="lazy" />
+          <!-- Narrow Feature 3: @image1 + Live Inspiration -->
+          <article class="bento-card narrow">
+            <div class="bento-media" data-zoom-src="./images/feature-attach.webp" data-zoom-title="Drop @image1 Layers & Live Web Inspiration">
+              <img src="./images/feature-attach.webp" width="1600" height="1000" loading="lazy" alt="Dragging reference photo onto canvas as @image1" />
             </div>
-            <div class="shot-body">
-              <h3>5. Built separately for phones and desktops</h3>
-              <p>Phones get a clean touch bar and bottom edit card. Desktops get a full canvas and floating toolbar. Neither view stretches or distorts the other.</p>
+            <div class="bento-body">
+              <span class="bento-kicker">03 · @image1 + Live Web</span>
+              <h3>Drag from Pinterest, Google, or Pexels</h3>
+              <p>Open live inspiration windows right from the prompt bar, drag photos onto the canvas as <code>@image1</code>, or flatten them offline.</p>
             </div>
           </article>
 
-          <article class="shot-card">
-            <div class="shot-media" data-zoom-src="./images/hero-studio.webp" data-zoom-title="Multi-edit queue & all formats">
-              <img src="./images/hero-studio.webp" width="2720" height="1680" decoding="async" alt="Desktop editor showing box selection, queued edits, crop, adjustments, and export button" loading="lazy" />
+          <!-- Feature 4: Coding Agents -->
+          <article class="bento-card">
+            <div class="bento-media" data-zoom-src="./images/feature-agents.webp" data-zoom-title="Coding Agents: Antigravity, Claude Code, Codex, OpenCode">
+              <img src="./images/feature-agents.webp" width="1600" height="1000" loading="lazy" alt="Coding Agents settings panel showing Antigravity, Claude Code, Codex, and OpenCode" />
             </div>
-            <div class="shot-body">
-              <h3>6. Queue edits and export up to 4K</h3>
-              <p>Stack multiple small edits with <strong>Add</strong> before running, compare Before and After, and download in PNG, JPEG, WebP, HEIC, PSD, TIFF, SVG, or ICO.</p>
+            <div class="bento-body">
+              <span class="bento-kicker">04 · Coding Agents</span>
+              <h3>Antigravity, Claude Code, Codex &amp; OpenCode</h3>
+              <p>Pick your local coding agent directly in the prompt bar. Edits push live back to the canvas via WebSocket with version history.</p>
+            </div>
+          </article>
+
+          <!-- Feature 5: Sealed BYOK Vault -->
+          <article class="bento-card">
+            <div class="bento-media" data-zoom-src="./images/feature-byok.webp" data-zoom-title="AES-256-GCM Encrypted Local BYOK Vault">
+              <img src="./images/feature-byok.webp" width="1600" height="1000" loading="lazy" alt="Encrypted local API key vault for Gemini, OpenAI, and Anthropic" />
+            </div>
+            <div class="bento-body">
+              <span class="bento-kicker">05 · Sealed BYOK Vault</span>
+              <h3>Your keys, AES-256-GCM encrypted locally</h3>
+              <p>Connect Google Gemini, OpenAI, Anthropic, or custom endpoints. Keys stay encrypted in <code>~/.openimageeditor/vault.json</code> — never sent to external servers.</p>
             </div>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- Safe OS Downloads -->
+    <!-- Safe OS Downloads & 1-Line Installers -->
     <section class="section" id="downloads">
       <div class="wrap">
         <div class="sec-head">
-          <h2>Safe downloads for every device</h2>
-          <p>Hosted directly on GitHub with open source code and SHA-256 file verification. Pick your system below.</p>
+          <h2>Install locally or run in browser</h2>
+          <p>Zero subscription, MIT licensed, and verified with public SHA-256 checksums.</p>
         </div>
 
         <div class="os-grid">
-          <!-- Mac Apple Silicon & Intel -->
+          <!-- Mac -->
           <article class="os-card" data-os-card="mac">
             <div class="os-top">
               <div class="os-title">
                 <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                   <path d="M16.37 12.6c-.02-2.3 1.88-3.4 1.97-3.46-1.07-1.57-2.74-1.79-3.33-1.81-1.42-.14-2.77.84-3.49.84-.72 0-1.83-.82-3.01-.8-1.55.02-2.98.9-3.78 2.29-1.61 2.8-.41 6.94 1.16 9.2.77 1.11 1.68 2.36 2.88 2.31 1.16-.05 1.59-.75 2.99-.75 1.39 0 1.79.75 3.01.72 1.24-.02 2.03-1.13 2.79-2.25.88-1.29 1.24-2.54 1.26-2.6-.03-.01-2.42-.93-2.45-3.69ZM14.07 5.85c.64-.77 1.07-1.85.95-2.92-.92.04-2.03.61-2.69 1.38-.59.68-1.11 1.78-.97 2.83 1.02.08 2.07-.52 2.71-1.29Z" />
                 </svg>
-                <span>Mac (MacBook / iMac / Mac mini)</span>
+                <span>Mac (Apple Silicon &amp; Intel)</span>
               </div>
-              <span class="os-badge">M1 / M2 / M3 / M4 / Intel</span>
+              <span class="os-badge">1-Line Terminal Install</span>
             </div>
-            <p class="os-desc">One-line Terminal install. Automatically places <strong>OpenImageEditor.app</strong> in Applications with zero Gatekeeper popups and opens the canvas.</p>
+            <p class="os-desc">Installs <strong>OpenImageEditor.app</strong> to Applications with zero Gatekeeper popups, registers Spotlight, and launches the studio.</p>
             <div class="cmd-copy-box" data-copy-wrap>
               <code>curl -fsSL https://openimageeditor.onkars.workers.dev/install.sh | bash</code>
               <button class="copy-pill" type="button" data-copy-value="curl -fsSL https://openimageeditor.onkars.workers.dev/install.sh | bash">Copy</button>
             </div>
             <ol class="os-steps">
-              <li>Click <strong>Copy</strong> above and paste into <strong>Terminal</strong>.</li>
-              <li>Wait a few seconds — it installs to Applications and launches automatically.</li>
+              <li>Click <strong>Copy</strong> and paste into <strong>Terminal</strong>.</li>
+              <li>Open anytime from <strong>Spotlight (Cmd + Space)</strong> or Applications.</li>
             </ol>
             <div class="hash-box" data-hash="mac">SHA-256: generating...</div>
           </article>
@@ -304,14 +242,14 @@
                 </svg>
                 <span>iPhone &amp; iPad (iOS)</span>
               </div>
-              <span class="os-badge">Safe Offline App</span>
+              <span class="os-badge">Home Screen App</span>
             </div>
-            <p class="os-desc">Installs directly from Safari to your Home Screen as a standalone app shortcut with zero App Store accounts.</p>
+            <p class="os-desc">Installs directly from Safari to your Home Screen as a standalone offline app with zero App Store accounts.</p>
             <ol class="os-steps">
               <li>Tap <strong>Install App / Shortcut</strong> below.</li>
               <li>Follow the prompt: <strong>Share &rarr; Add to Home Screen</strong>.</li>
             </ol>
-            <div class="hash-box" data-hash="web">Offline Bundle SHA-256: e302da006b54...26ffe80</div>
+            <div class="hash-box" data-hash="web">Offline Bundle SHA-256: generating...</div>
             <div class="os-actions">
               <button class="btn small solid" type="button" data-mobile-install="ios">Install App / Shortcut</button>
               <a class="btn small" href="./studio/">Open Web App</a>
@@ -328,14 +266,14 @@
                 </svg>
                 <span>Android</span>
               </div>
-              <span class="os-badge">Safe Offline App</span>
+              <span class="os-badge">Home Screen App</span>
             </div>
             <p class="os-desc">Installs directly from Chrome to your home screen as an offline app shortcut with zero APK warnings.</p>
             <ol class="os-steps">
               <li>Tap <strong>Install App / Shortcut</strong> below.</li>
-              <li>Confirm <strong>Install</strong> in the browser popup to add the home screen icon.</li>
+              <li>Confirm <strong>Install</strong> in the browser prompt.</li>
             </ol>
-            <div class="hash-box" data-hash="web">Offline Bundle SHA-256: e302da006b54...26ffe80</div>
+            <div class="hash-box" data-hash="web">Offline Bundle SHA-256: generating...</div>
             <div class="os-actions">
               <button class="btn small solid" type="button" data-mobile-install="android">Install App / Shortcut</button>
               <a class="btn small" href="./studio/">Open Web App</a>
@@ -350,46 +288,11 @@
               <path d="m9 12 2 2 4-4" />
             </svg>
             <div>
-              <strong>Verified safe &amp; transparent</strong>
-              <span>Every bundle is built in the open from MIT-licensed source code on GitHub, served over HTTPS, and matched to a public SHA-256 fingerprint. Or install directly in your browser with zero downloads.</span>
+              <strong>Verified safe &amp; open source</strong>
+              <span>MIT-licensed, served over HTTPS, and matched to public SHA-256 checksums.</span>
             </div>
           </div>
           <a class="btn small" href="./downloads/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">View SHA256SUMS.txt</a>
-        </div>
-      </div>
-    </section>
-
-    <!-- Simple 3-step guide + API key links -->
-    <section class="section" id="guide">
-      <div class="wrap">
-        <div class="sec-head">
-          <h2>Start in three easy steps</h2>
-          <p>Everything runs on your own machine. Here is how to get set up in two minutes.</p>
-        </div>
-
-        <div class="steps-grid">
-          <div class="step-card">
-            <div class="step-num">STEP 1</div>
-            <h3>Open on your device</h3>
-            <p>Click <strong>Open Web App</strong> on Mac, Windows, iPhone, or Android to install cleanly, or run the <code>npx</code> command to link Antigravity.</p>
-          </div>
-          <div class="step-card">
-            <div class="step-num">STEP 2</div>
-            <h3>Add a key (optional)</h3>
-            <p>Offline editing works immediately with no key. For AI edits, click Settings and paste your own API key from any provider below.</p>
-          </div>
-          <div class="step-card">
-            <div class="step-num">STEP 3</div>
-            <h3>Circle, drop, and edit</h3>
-            <p>Draw a circle around what to change, or drop extra images (auto-named <code>@image1</code>, <code>@image2</code>) and tell the AI what to do.</p>
-          </div>
-        </div>
-
-        <div class="key-links" aria-label="Official API key links">
-          <span style="font-size: 13.5px; color: var(--muted); margin-right: 4px;">Get your own keys directly:</span>
-          <a class="key-pill" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google Gemini Key &nearr;</a>
-          <a class="key-pill" href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">OpenAI Key &nearr;</a>
-          <a class="key-pill" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer">Anthropic Claude Key &nearr;</a>
         </div>
       </div>
     </section>
@@ -399,42 +302,26 @@
       <div class="wrap faq-wrap">
         <div>
           <h2>Questions</h2>
-          <p style="color: var(--muted); font-size: 15px;">Plain answers before you download.</p>
+          <p style="color: var(--muted); font-size: 15px;">Plain answers before you install.</p>
         </div>
 
         <div class="faq-list">
           <details class="faq-item">
             <summary>How much does OpenImageEditor cost?</summary>
-            <p>OpenImageEditor itself is 100% free and open source (MIT license). Because it runs on your own device, we never charge a subscription and we have zero server bills. If you use cloud AI models, you pay only your own API key provider directly.</p>
+            <p>OpenImageEditor is 100% free and open source (MIT license). It runs on your own device with zero subscriptions. If you use cloud AI models, you pay only your own API key provider directly.</p>
           </details>
           <details class="faq-item">
-            <summary>Are my API keys safe from leaking?</summary>
-            <p>Yes. In the desktop app, your API keys are encrypted with AES-256-GCM inside a private file on your own computer (<code>~/.openimageeditor/vault.json</code>) and are never sent back to the browser screen or shared with external coding agents. You can also lock the vault with your own passphrase.</p>
+            <summary>Are my API keys safe?</summary>
+            <p>Yes. In the local app, API keys are encrypted with AES-256-GCM inside <code>~/.openimageeditor/vault.json</code> and never sent to external servers or exposed to coding agents.</p>
           </details>
           <details class="faq-item">
-            <summary>Can I edit photos without internet or without an API key?</summary>
-            <p>Yes. Cropping, rotating, flipping, color adjustments, adding text, flattening dropped <code>@image1</code> layers, version history, and exporting to PNG, JPEG, WebP, TIFF, BMP, SVG, and ICO up to 4K all work 100% offline with zero keys. You can also connect local ComfyUI or Ollama for offline AI.</p>
+            <summary>Can I edit photos offline without an API key?</summary>
+            <p>Yes. Cropping, rotating, color adjustments, text layers, flattening dropped <code>@image1</code> layers, version history, and exporting to PNG, JPEG, WebP, TIFF, BMP, SVG, and ICO up to 4K all work 100% offline.</p>
           </details>
           <details class="faq-item">
-            <summary>Why does it name dropped photos @image1 and @image2?</summary>
-            <p>When you attach several reference images, it is easy for both you and the AI to mix up which picture you are talking about. Naming them <code>@image1</code>, <code>@image2</code>, and placing them on the canvas lets you write clear instructions like "make background look like @image1".</p>
+            <summary>Which coding agents work with it?</summary>
+            <p>Antigravity, Claude Code, OpenAI Codex CLI, and OpenCode. Select any installed agent right from the prompt bar.</p>
           </details>
-          <details class="faq-item">
-            <summary>Which coding agents can I connect?</summary>
-            <p>Claude Code, OpenCode, OpenAI Codex CLI, and Antigravity. Open Settings &rarr; Coding Agents inside the app to copy the setup command. Whenever your agent updates the image, the app refreshes automatically.</p>
-          </details>
-        </div>
-      </div>
-    </section>
-
-    <!-- Closing CTA -->
-    <section class="close-cta">
-      <div class="wrap">
-        <h2>Built in the open</h2>
-        <p>Free, MIT licensed, and hosted directly on your own computer or GitHub.</p>
-        <div style="display: flex; justify-content: center; flex-wrap: wrap; gap: 10px;">
-          <a class="btn solid" href="./studio/">Launch OpenImageEditor</a>
-          <a class="btn" href="https://github.com/Opbagya/OpenImageEditor" data-gh-repo target="_blank" rel="noopener noreferrer">Star on GitHub</a>
         </div>
       </div>
     </section>
@@ -448,14 +335,13 @@
       </div>
 
       <div class="foot-links">
-        <a href="#features">Features</a>
-        <a href="#screenshots">Screenshots</a>
-        <a href="#downloads">Downloads</a>
-        <a href="#guide">Guide</a>
+        <a href="#reel">Demo Reel</a>
+        <a href="#features">Workflow</a>
+        <a href="#downloads">Install</a>
         <a href="https://github.com/Opbagya/OpenImageEditor" data-gh-repo target="_blank" rel="noopener noreferrer">GitHub</a>
       </div>
 
-      <div>MIT License &middot; Local-first &amp; offline ready</div>
+      <div>MIT License · Local-first &amp; offline ready</div>
     </div>
   </footer>
 
@@ -469,7 +355,7 @@
         </svg>
       </button>
     </div>
-    <img class="lb-img" data-lb-img src="./images/hero-studio.webp" alt="Expanded feature preview" />
+    <img class="lb-img" data-lb-img src="./images/v2/demo-circle-sunglasses.jpg" alt="Expanded feature preview" />
   </dialog>
 
   <!-- Mobile Install / Shortcut Modal -->
