@@ -76,6 +76,12 @@ Commands:
   }
 
   if (cmd === 'open') {
+    process.on('uncaughtException', (err) => {
+      console.error('Studio server uncaughtException:', err?.message || err);
+    });
+    process.on('unhandledRejection', (reason) => {
+      console.error('Studio server unhandledRejection:', reason);
+    });
     const folder = args[1] && !args[1].startsWith('--') ? args[1] : process.cwd();
     const port = Number(getFlag('--port')) || 4319;
     const lan = hasFlag('--lan');

@@ -739,6 +739,7 @@ const DETECT_PROMPT =
 async function downscaleForVision(dataUrl: string, maxDim = 896): Promise<string> {
   return new Promise((resolve) => {
     const img = new Image();
+    img.crossOrigin = 'anonymous';
     img.onload = () => {
       const w = img.naturalWidth || 512;
       const h = img.naturalHeight || 512;
@@ -750,8 +751,12 @@ async function downscaleForVision(dataUrl: string, maxDim = 896): Promise<string
       canvas.height = th;
       const ctx = canvas.getContext('2d');
       if (!ctx) return resolve(dataUrl);
-      ctx.drawImage(img, 0, 0, tw, th);
-      resolve(canvas.toDataURL('image/jpeg', 0.8));
+      try {
+        ctx.drawImage(img, 0, 0, tw, th);
+        resolve(canvas.toDataURL('image/jpeg', 0.8));
+      } catch {
+        resolve(dataUrl);
+      }
     };
     img.onerror = () => resolve(dataUrl);
     img.src = dataUrl;
