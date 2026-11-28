@@ -331,19 +331,22 @@ export async function startStudioServer({ projectDir, port = 4319, lan = false }
         }
 
         const portNum = server.address().port;
+        const localCliPath = resolve(dirname(fileURLToPath(import.meta.url)), '../bin/openimageeditor.mjs');
+        const workDir = stateDirFor(activeProjectRoot);
         const userPrompt = String(body.prompt || '').trim();
         const extraQueue = Array.isArray(body.queue) && body.queue.length > 0
           ? `\nQueued targeted edits:\n${body.queue.map((q) => `- ${q.targetTag}: ${q.instruction}`).join('\n')}`
           : '';
         const fullInstruction = [
-          `Read .openimageeditor/SKILL.md and inspect the files in .openimageeditor/exports/ (current-canvas.* and annotated.png / mask.png if present).`,
+          `Edit the image in ./exports/current-canvas.png (see ./exports/annotated.png and ./exports/mask.png if present for circled regions).`,
           `User request: ${userPrompt || 'Edit the active image according to the circled annotations.'}${extraQueue}`,
-          `When your edited image file is ready on disk, push it live to OpenImageEditor using:`,
-          `npx -y github:Opbagya/OpenImageEditor push-image <output-file> --label "Agent Edit" --server http://127.0.0.1:${portNum}`
+          `Save the edited image to ./exports/agent-output.png and immediately push it live using:\nnode "${localCliPath}" push-image ./exports/agent-output.png --label "Agent Edit" --server http://127.0.0.1:${portNum}`
         ].join('\n\n');
 
         let cliArgs;
-        if (binName === 'agy' || binName === 'claude') {
+        if (binName === 'agy') {
+          cliArgs = ['--dangerously-skip-permissions', '--disable-slash-commands', '--model', 'gemini-3.8-flash-low', '-p', fullInstruction];
+        } else if (binName === 'claude') {
           cliArgs = ['--dangerously-skip-permissions', '-p', fullInstruction];
         } else if (binName === 'codex') {
           cliArgs = ['exec', fullInstruction];
@@ -353,7 +356,7 @@ export async function startStudioServer({ projectDir, port = 4319, lan = false }
 
         try {
           const { stdout, stderr } = await execFileAsync(binPath, cliArgs, {
-            cwd: activeProjectRoot,
+            cwd: workDir,
             env: agentEnv(),
             timeout: 180000,
             maxBuffer: 10 * 1024 * 1024

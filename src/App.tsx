@@ -558,6 +558,35 @@ export function App() {
     showToast(`Saved ${att.tag} onto canvas`);
   };
 
+  const compressForAi = (dataUrl: string | null | undefined, maxDim = 1536, mime: 'image/jpeg' | 'image/png' = 'image/jpeg', quality = 0.88): Promise<string | null> => {
+    if (!dataUrl) return Promise.resolve(null);
+    return new Promise((res) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const w = img.naturalWidth || 1024;
+        const h = img.naturalHeight || 1024;
+        const scale = Math.min(1, maxDim / Math.max(w, h));
+        if (scale === 1 && dataUrl.length < 700_000) return res(dataUrl);
+        const tw = Math.max(1, Math.round(w * scale));
+        const th = Math.max(1, Math.round(h * scale));
+        const c = document.createElement('canvas');
+        c.width = tw;
+        c.height = th;
+        const ctx = c.getContext('2d');
+        if (!ctx) return res(dataUrl);
+        try {
+          ctx.drawImage(img, 0, 0, tw, th);
+          res(c.toDataURL(mime, quality));
+        } catch {
+          res(dataUrl);
+        }
+      };
+      img.onerror = () => res(dataUrl);
+      img.src = dataUrl;
+    });
+  };
+
   const handleExecuteEdit = async (overridePrompt?: string) => {
     setIsRunning(true);
     try {
@@ -568,6 +597,12 @@ export function App() {
         regions: project.regions,
         attachments: project.attachments
       });
+
+      const [fastBase, fastAnnotated, fastMask] = await Promise.all([
+        compressForAi(project.baseImageDataUrl, 1536, 'image/jpeg', 0.88),
+        compressForAi(annotatedDataUrl, 1280, 'image/jpeg', 0.85),
+        compressForAi(maskDataUrl, 1024, 'image/png')
+      ]);
 
       const effectiveQueue: QueuedEdit[] = [...project.queue];
       for (const r of project.regions) {
@@ -584,9 +619,9 @@ export function App() {
       const res = await runAiEdit(serverAvailable, {
         providerId: selectedAgentId ? `agent:${selectedAgentId}` : providersState?.activeProvider || 'google',
         prompt: overridePrompt ?? prompt,
-        baseImageDataUrl: project.baseImageDataUrl,
-        maskDataUrl,
-        annotatedDataUrl,
+        baseImageDataUrl: fastBase || project.baseImageDataUrl,
+        maskDataUrl: fastMask,
+        annotatedDataUrl: fastAnnotated,
         attachments: project.attachments,
         regions: project.regions,
         queue: effectiveQueue
