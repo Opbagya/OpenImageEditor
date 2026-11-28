@@ -624,6 +624,34 @@ export function App() {
       />
 
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
+        <OfflineToolsModal
+          open={toolsOpen}
+          onClose={() => setToolsOpen(false)}
+          projectName={project.name}
+          baseWidth={project.canvasWidth}
+          baseHeight={project.canvasHeight}
+          regions={project.regions}
+          renderFlattened={() =>
+            flattenCompositeToDataUrl({
+              baseImageDataUrl: project.baseImageDataUrl,
+              width: project.canvasWidth,
+              height: project.canvasHeight,
+              adjustments: project.adjustments,
+              attachments: project.attachments,
+              textLayers: project.textLayers,
+              svgOverlays: project.svgOverlays
+            })
+          }
+          onApplyToCanvas={(res) => {
+            setProject((prev) => ({
+              ...commitVersion(res.dataUrl, res.width, res.height, res.label, 'offline', prev),
+              attachments: prev.attachments.filter((a) => a.mode === 'reference'),
+              textLayers: [],
+              svgOverlays: []
+            }));
+            showToast(res.label);
+          }}
+        />
         <div className="flex-1 min-w-0 min-h-0 flex flex-col">
           <CanvasStage
             baseImageDataUrl={project.baseImageDataUrl}
@@ -869,35 +897,6 @@ export function App() {
         providersState={providersState}
         onProvidersUpdated={setProvidersState}
         onSelectAgent={(id) => setSelectedAgentId(id)}
-      />
-
-      <OfflineToolsModal
-        open={toolsOpen}
-        onClose={() => setToolsOpen(false)}
-        projectName={project.name}
-        baseWidth={project.canvasWidth}
-        baseHeight={project.canvasHeight}
-        regions={project.regions}
-        renderFlattened={() =>
-          flattenCompositeToDataUrl({
-            baseImageDataUrl: project.baseImageDataUrl,
-            width: project.canvasWidth,
-            height: project.canvasHeight,
-            adjustments: project.adjustments,
-            attachments: project.attachments,
-            textLayers: project.textLayers,
-            svgOverlays: project.svgOverlays
-          })
-        }
-        onApplyToCanvas={(res) => {
-          setProject((prev) => ({
-            ...commitVersion(res.dataUrl, res.width, res.height, res.label, 'offline', prev),
-            attachments: prev.attachments.filter((a) => a.mode === 'reference'),
-            textLayers: [],
-            svgOverlays: []
-          }));
-          showToast(res.label);
-        }}
       />
 
       <WelcomeSetupModal

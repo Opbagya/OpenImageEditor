@@ -62,12 +62,12 @@ export function triggerBlobDownload(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** 1. Offline AI Background Removal via @imgly/background-removal (WebAssembly/ONNX) */
+/** 1. Offline AI Background Removal via @imgly/background-removal (full-precision isnet) */
 export async function removeBackgroundOffline(
   dataUrl: string,
   bgColor: string | 'transparent',
   onProgress?: (label: string) => void
-): Promise<{ dataUrl: string; width: number; height: number }> {
+): Promise<{ dataUrl: string; cutoutUrl: string; width: number; height: number }> {
   onProgress?.('Loading offline cutout model...');
   const { removeBackground } = await import('@imgly/background-removal');
 
@@ -75,15 +75,25 @@ export async function removeBackgroundOffline(
   const inputBlob = await inputRes.blob();
 
   const cutoutBlob = await removeBackground(inputBlob, {
+    model: 'isnet',
+    output: { format: 'image/png', quality: 1 },
     progress: (key: string, current: number, total: number) => {
       if (total > 0) {
         const pct = Math.min(100, Math.round((current / total) * 100));
-        onProgress?.(key.includes('fetch') ? `Downloading offline model (${pct}%)...` : `Cutting out subject (${pct}%)...`);
+        onProgress?.(key.includes('fetch') ? `Downloading model (${pct}%)...` : `Cutting out subject (${pct}%)...`);
       }
     }
   });
 
   const cutoutUrl = await blobToDataUrl(cutoutBlob);
+  const composite = await compositeCutoutWithBg(cutoutUrl, bgColor);
+  return { ...composite, cutoutUrl };
+}
+
+export async function compositeCutoutWithBg(
+  cutoutUrl: string,
+  bgColor: string | 'transparent'
+): Promise<{ dataUrl: string; width: number; height: number }> {
   const img = await loadImage(cutoutUrl);
   const w = img.naturalWidth || 1024;
   const h = img.naturalHeight || 1024;
@@ -99,6 +109,221 @@ export async function removeBackgroundOffline(
   ctx.fillStyle = bgColor;
   ctx.fillRect(0, 0, w, h);
   ctx.drawImage(img, 0, 0, w, h);
+  return { dataUrl: canvas.toDataURL('image/png'), width: w, height: h };
+}
+
+export interface BrushStroke {
+  points: { x: number; y: number }[]; // normalized 0..1
+  sizeNormalized: number; // brush diameter relative to min(w, h)
+  mode: 'erase' | 'restore';
+}
+
+/** Apply soft-feathered erase/restore strokes to a cutout PNG using the original image */
+export async function applyCutoutTouchupStrokes(
+  originalUrl: string,
+  cutoutUrl: string,
+  strokes: BrushStroke[]
+): Promise<string> {
+  if (strokes.length === 0) return cutoutUrl;
+  const [origImg, cutImg] = await Promise.all([loadImage(originalUrl), loadImage(cutoutUrl)]);
+  const w = cutImg.naturalWidth || origImg.naturalWidth || 1024;
+  const h = cutImg.naturalHeight || origImg.naturalHeight || 1024;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  ctx.drawImage(cutImg, 0, 0, w, h);
+
+  // Pre-render feathered brush pattern onto original for restore
+  const origCanvas = document.createElement('canvas');
+  origCanvas.width = w;
+  origCanvas.height = h;
+  origCanvas.getContext('2d')!.drawImage(origImg, 0, 0, w, h);
+
+  const minDim = Math.min(w, h);
+
+  for (const stroke of strokes) {
+    if (stroke.points.length === 0) continue;
+    const radius = Math.max(2, (stroke.sizeNormalized * minDim) / 2);
+
+    if (stroke.mode === 'erase') {
+      ctx.save();
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = radius * 2;
+      ctx.shadowColor = 'rgba(0,0,0,1)';
+      ctx.shadowBlur = Math.max(2, radius * 0.25);
+      ctx.strokeStyle = 'rgba(0,0,0,1)';
+      ctx.beginPath();
+      ctx.moveTo(stroke.points[0].x * w, stroke.points[0].y * h);
+      for (let i = 1; i < stroke.points.length; i++) {
+        ctx.lineTo(stroke.points[i].x * w, stroke.points[i].y * h);
+      }
+      if (stroke.points.length === 1) {
+        ctx.lineTo(stroke.points[0].x * w + 0.1, stroke.points[0].y * h + 0.1);
+      }
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      // Restore pixels from original image along the stroke path
+      const maskCanvas = document.createElement('canvas');
+      maskCanvas.width = w;
+      maskCanvas.height = h;
+      const mctx = maskCanvas.getContext('2d')!;
+      mctx.lineCap = 'round';
+      mctx.lineJoin = 'round';
+      mctx.lineWidth = radius * 2;
+      mctx.strokeStyle = '#ffffff';
+      mctx.beginPath();
+      mctx.moveTo(stroke.points[0].x * w, stroke.points[0].y * h);
+      for (let i = 1; i < stroke.points.length; i++) {
+        mctx.lineTo(stroke.points[i].x * w, stroke.points[i].y * h);
+      }
+      if (stroke.points.length === 1) {
+        mctx.lineTo(stroke.points[0].x * w + 0.1, stroke.points[0].y * h + 0.1);
+      }
+      mctx.stroke();
+
+      mctx.globalCompositeOperation = 'source-in';
+      mctx.drawImage(origCanvas, 0, 0);
+      ctx.drawImage(maskCanvas, 0, 0);
+    }
+  }
+
+  return canvas.toDataURL('image/png');
+}
+
+/** 6. Offline Watermark / Object Remover (Inward Boundary Diffusion Inpainting) */
+export async function removeWatermarkOffline(
+  dataUrl: string,
+  strokes: { points: { x: number; y: number }[]; sizeNormalized: number }[]
+): Promise<{ dataUrl: string; width: number; height: number }> {
+  const img = await loadImage(dataUrl);
+  const w = img.naturalWidth || 1024;
+  const h = img.naturalHeight || 1024;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  ctx.drawImage(img, 0, 0, w, h);
+
+  // Build binary mask of painted watermark regions
+  const maskCanvas = document.createElement('canvas');
+  maskCanvas.width = w;
+  maskCanvas.height = h;
+  const mctx = maskCanvas.getContext('2d')!;
+  const minDim = Math.min(w, h);
+  mctx.lineCap = 'round';
+  mctx.lineJoin = 'round';
+  mctx.strokeStyle = '#ffffff';
+
+  for (const s of strokes) {
+    if (s.points.length === 0) continue;
+    mctx.lineWidth = Math.max(4, s.sizeNormalized * minDim);
+    mctx.beginPath();
+    mctx.moveTo(s.points[0].x * w, s.points[0].y * h);
+    for (let i = 1; i < s.points.length; i++) {
+      mctx.lineTo(s.points[i].x * w, s.points[i].y * h);
+    }
+    if (s.points.length === 1) {
+      mctx.lineTo(s.points[0].x * w + 0.1, s.points[0].y * h + 0.1);
+    }
+    mctx.stroke();
+  }
+
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const maskData = mctx.getImageData(0, 0, w, h);
+  const px = imgData.data;
+  const mpx = maskData.data;
+
+  // 0 = known, 1 = unknown (to fill)
+  const unknown = new Uint8Array(w * h);
+  let remaining = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (mpx[i * 4] > 64) {
+      unknown[i] = 1;
+      remaining++;
+    }
+  }
+
+  // Peel unknown pixels inward layer-by-layer from known boundary pixels
+  const dirs = [-1, 1, -w, w, -w - 1, -w + 1, w - 1, w + 1];
+  let safety = 0;
+  while (remaining > 0 && safety < 400) {
+    safety++;
+    const filledThisPass: number[] = [];
+    for (let y = 1; y < h - 1; y++) {
+      const row = y * w;
+      for (let x = 1; x < w - 1; x++) {
+        const idx = row + x;
+        if (!unknown[idx]) continue;
+
+        let rSum = 0;
+        let gSum = 0;
+        let bSum = 0;
+        let weightSum = 0;
+        for (let d = 0; d < 8; d++) {
+          const nIdx = idx + dirs[d];
+          if (!unknown[nIdx]) {
+            const wt = d < 4 ? 1.0 : 0.707;
+            const p = nIdx * 4;
+            rSum += px[p] * wt;
+            gSum += px[p + 1] * wt;
+            bSum += px[p + 2] * wt;
+            weightSum += wt;
+          }
+        }
+        if (weightSum > 0) {
+          const p = idx * 4;
+          px[p] = Math.round(rSum / weightSum);
+          px[p + 1] = Math.round(gSum / weightSum);
+          px[p + 2] = Math.round(bSum / weightSum);
+          px[p + 3] = 255;
+          filledThisPass.push(idx);
+        }
+      }
+    }
+    if (filledThisPass.length === 0) break;
+    for (let i = 0; i < filledThisPass.length; i++) {
+      unknown[filledThisPass[i]] = 0;
+    }
+    remaining -= filledThisPass.length;
+  }
+
+  // Gentle 2-pass smoothing strictly inside the originally masked area for seamless blending
+  const origMask = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    if (mpx[i * 4] > 64) origMask[i] = 1;
+  }
+  const copy = new Uint8ClampedArray(px);
+  for (let pass = 0; pass < 2; pass++) {
+    for (let y = 1; y < h - 1; y++) {
+      const row = y * w;
+      for (let x = 1; x < w - 1; x++) {
+        const idx = row + x;
+        if (!origMask[idx]) continue;
+        let r = 0;
+        let g = 0;
+        let b = 0;
+        for (let d = 0; d < 8; d++) {
+          const p = (idx + dirs[d]) * 4;
+          r += copy[p];
+          g += copy[p + 1];
+          b += copy[p + 2];
+        }
+        const p = idx * 4;
+        px[p] = Math.round((copy[p] * 2 + r) / 10);
+        px[p + 1] = Math.round((copy[p + 1] * 2 + g) / 10);
+        px[p + 2] = Math.round((copy[p + 2] * 2 + b) / 10);
+      }
+    }
+    copy.set(px);
+  }
+
+  ctx.putImageData(imgData, 0, 0);
   return { dataUrl: canvas.toDataURL('image/png'), width: w, height: h };
 }
 

@@ -4,8 +4,8 @@ window.OIE_CONFIG = {
   appName: 'OpenImageEditor',
   version: '1.0.0',
   sha256: {
-      "mac": "f0e0d1ca7bceb6e4d3d2cac4206e6622e8f3f6184e17bc011595572fbdcbcebc",
-      "win": "00461ef9ab5f5a32839312a3c51e94e17d567d14d252c4a26cf50ee30e1b1ef1",
-      "web": "216983ec24e570aee1950f7920984f2d0ea09ba1b5b50e74e05c02a56eebdc2a"
+      "mac": "9838c6c86f593f6ec0fbe8a0e9e31d75824707bd8c83e17a1ac605d61020765e",
+      "win": "2a886c854cca3b2de3c94c39a2b343456a81bbccd59fa7d50660368758b18dac",
+      "web": "e25c8ec810aaff42001cc529c3147aaabf6e3aa2d275ddd06f8e6fcf4b83d3c4"
   }
 };
