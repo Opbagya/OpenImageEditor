@@ -6,7 +6,7 @@ OpenImageEditor is a local-first, open-source AI image studio. Circle the exact 
 
 [Open Web App](https://openimageeditor.onkars.workers.dev/studio/) · [Website & Installers](https://openimageeditor.onkars.workers.dev)
 
-<img src="website/images/v2/demo-circle-sunglasses.jpg" alt="OpenImageEditor live demo — circle sunglasses to swap to Ray-Ban aviators" width="760" />
+![OpenImageEditor live demo — circle sunglasses to swap to Ray-Ban aviators](https://raw.githubusercontent.com/Opbagya/OpenImageEditor/main/website/images/v2/demo-circle-sunglasses.jpg)
 
 ---
 
@@ -17,45 +17,41 @@ Draw a Circle, Rectangle, Lasso, or Pencil stroke around the exact region you wa
 
 | Before (Circle & Prompt) | After (Ray-Ban Aviators, Face Preserved) |
 | --- | --- |
-| <img src="website/images/v2/demo-circle-sunglasses.jpg" alt="Circle sunglasses and prompt" width="380" /> | <img src="website/images/v2/demo-aviators-result.jpg" alt="Ray-Ban aviators result with preserved face" width="380" /> |
+| ![Circle sunglasses and prompt](https://raw.githubusercontent.com/Opbagya/OpenImageEditor/main/website/images/v2/demo-circle-sunglasses.jpg) | ![Ray-Ban aviators result with preserved face](https://raw.githubusercontent.com/Opbagya/OpenImageEditor/main/website/images/v2/demo-aviators-result.jpg) |
 
 ### 2. Smart Object Scan & One-Click Swap
 Click **Smart Scan** on the left tool rail to detect people, glasses, cars, and objects automatically. Select any detected element to move, remove, or swap it cleanly.
 
 | Smart Object Scan | Swapped Result |
 | --- | --- |
-| <img src="website/images/v2/demo-smart-scan.jpg" alt="Smart object scan detecting elements" width="380" /> | <img src="website/images/v2/demo-urus-result.jpg" alt="Detected car swapped into a black Lamborghini Urus" width="380" /> |
+| ![Smart object scan detecting elements](https://raw.githubusercontent.com/Opbagya/OpenImageEditor/main/website/images/v2/demo-smart-scan.jpg) | ![Detected car swapped into a black Lamborghini Urus](https://raw.githubusercontent.com/Opbagya/OpenImageEditor/main/website/images/v2/demo-urus-result.jpg) |
 
 ### 3. Drop `@image1` Layers & Live Web Inspiration
 Open **Pinterest**, **Google Images**, or **Pexels** directly from the prompt bar, drag photos onto your canvas as `@image1` / `@image2`, or flatten them offline.
 
-<img src="website/images/feature-attach.webp" alt="Drop @image1 onto canvas" width="680" />
+![Drop @image1 onto canvas](https://raw.githubusercontent.com/Opbagya/OpenImageEditor/main/website/images/feature-attach.webp)
 
 ### 4. Local Coding Agents & Sealed BYOK Vault
 Use **Antigravity**, **Claude Code**, **OpenAI Codex CLI**, or **OpenCode** directly inside the editor — edits push live to your canvas via WebSocket. Or connect your own **Google Gemini**, **OpenAI**, **Anthropic**, or custom endpoint; keys stay encrypted with **AES-256-GCM** in `~/.openimageeditor/vault.json`.
 
-<img src="website/images/feature-agents.webp" alt="Coding Agents panel" width="680" />
-<img src="website/images/feature-byok.webp" alt="Encrypted BYOK Vault" width="680" />
+![Coding Agents panel](https://raw.githubusercontent.com/Opbagya/OpenImageEditor/main/website/images/feature-agents.webp)
 
-### 5. Offline Tools & Mobile Home Screen App
-Crop, rotate, adjust colors, add text layers, compare before/after, and export to PNG, JPEG, WebP, TIFF, BMP, SVG, and ICO up to 4K completely offline. Install on **iOS** or **Android** straight from the browser.
-
-<img src="website/images/feature-mobile.webp" alt="Mobile PWA layout" width="260" />
+![Encrypted BYOK Vault](https://raw.githubusercontent.com/Opbagya/OpenImageEditor/main/website/images/feature-byok.webp)
 
 ---
 
 ## Install
 
-### Mac (1-Line Terminal Install — Zero Gatekeeper Popups)
+### macOS (Terminal)
 Installs `OpenImageEditor.app` into `/Applications`, registers it in Spotlight (`Cmd + Space`), and launches the studio:
 ```bash
 curl -fsSL https://openimageeditor.onkars.workers.dev/install.sh | bash
 ```
 
-### Windows (PowerShell)
+### Windows (Command Prompt or PowerShell)
 Installs to `%LOCALAPPDATA%\OpenImageEditor`, adds a Desktop shortcut, and launches:
-```powershell
-irm https://openimageeditor.onkars.workers.dev/install.ps1 | iex
+```bat
+powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://openimageeditor.onkars.workers.dev/install.ps1 | iex"
 ```
 
 ### Run via npx
