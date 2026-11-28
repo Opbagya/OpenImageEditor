@@ -340,6 +340,7 @@ export async function startStudioServer({ projectDir, port = 4319, lan = false }
         const fullInstruction = [
           `Edit the image in ./exports/current-canvas.png (see ./exports/annotated.png and ./exports/mask.png if present for circled regions).`,
           `User request: ${userPrompt || 'Edit the active image according to the circled annotations.'}${extraQueue}`,
+          `CRITICAL: Preserve all faces 100% identically — do NOT alter facial structure, features, or likeness unless explicitly requested. Keep all unedited regions unchanged.`,
           `Save the edited image to ./exports/agent-output.png and immediately push it live using:\nnode "${localCliPath}" push-image ./exports/agent-output.png --label "Agent Edit" --server http://127.0.0.1:${portNum}`
         ].join('\n\n');
 

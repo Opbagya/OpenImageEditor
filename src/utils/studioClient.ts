@@ -373,7 +373,9 @@ function buildCompositePrompt({
     sections.push(`Queued edits:\n${qLines.join('\n')}`);
   }
 
-  sections.push('Preserve unedited details, lighting, faces, and natural look outside the requested changes.');
+  sections.push(
+    'CRITICAL IDENTITY & FACE PRESERVATION: Preserve all faces 100% identically — do NOT alter facial structure, bone structure, jawline, eyes, nose, mouth, skin texture, skin tone, or likeness (unless explicitly asked). Keep all unedited details, lighting, and natural look completely unchanged outside the requested changes.'
+  );
   return sections.join('\n\n');
 }
 
