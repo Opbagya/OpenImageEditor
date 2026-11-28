@@ -1292,14 +1292,53 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       height: `${box.h * 100}%`,
                       willChange: 'transform, left, top'
                     }}
-                    className={`absolute rounded-xl cursor-grab active:cursor-grabbing select-none transition-[border-color,box-shadow,background-color] duration-150 ease-out ${
-                      isSelected
-                        ? 'border-[1.5px] border-[#9dc0fa] bg-[#7baaf7]/[0.08] shadow-[0_0_0_1px_rgba(123,170,247,0.7),0_0_20px_rgba(123,170,247,0.45)] z-20'
-                        : isHovered
-                          ? 'border-[1.5px] border-[#9dc0fa]/90 bg-[#7baaf7]/[0.05] shadow-[0_0_14px_rgba(123,170,247,0.35)] z-10'
-                          : 'border border-[#7baaf7]/35 bg-transparent hover:border-[#9dc0fa]/80'
+                    className={`absolute cursor-grab active:cursor-grabbing select-none ${
+                      isSelected ? 'z-20' : isHovered ? 'z-10' : ''
                     }`}
                   >
+                    {/* Thin glowing contour outline hugging the element */}
+                    <svg
+                      viewBox="0 0 100 100"
+                      preserveAspectRatio="none"
+                      className="w-full h-full overflow-visible pointer-events-none"
+                      style={{
+                        filter: isSelected
+                          ? 'drop-shadow(0 0 6px rgba(123, 170, 247, 0.9))'
+                          : isHovered
+                            ? 'drop-shadow(0 0 4px rgba(123, 170, 247, 0.7))'
+                            : 'drop-shadow(0 0 2px rgba(123, 170, 247, 0.35))'
+                      }}
+                    >
+                      {obj.contour && obj.contour.length >= 3 ? (
+                        <polygon
+                          points={obj.contour
+                            .map((pt) => {
+                              const lx = ((pt.x - obj.bbox.x) / Math.max(0.01, obj.bbox.w)) * 100;
+                              const ly = ((pt.y - obj.bbox.y) / Math.max(0.01, obj.bbox.h)) * 100;
+                              return `${Math.max(0, Math.min(100, lx)).toFixed(1)},${Math.max(0, Math.min(100, ly)).toFixed(1)}`;
+                            })
+                            .join(' ')}
+                          fill={isSelected ? 'rgba(123, 170, 247, 0.06)' : isHovered ? 'rgba(123, 170, 247, 0.03)' : 'none'}
+                          stroke={isSelected ? '#9dc0fa' : isHovered ? '#8ab4f8' : 'rgba(123, 170, 247, 0.55)'}
+                          strokeWidth={isSelected ? 1.4 : 0.95}
+                          strokeLinejoin="round"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      ) : (
+                        <rect
+                          x="1"
+                          y="1"
+                          width="98"
+                          height="98"
+                          rx="10"
+                          ry="10"
+                          fill={isSelected ? 'rgba(123, 170, 247, 0.06)' : isHovered ? 'rgba(123, 170, 247, 0.03)' : 'none'}
+                          stroke={isSelected ? '#9dc0fa' : isHovered ? '#8ab4f8' : 'rgba(123, 170, 247, 0.55)'}
+                          strokeWidth={isSelected ? 1.4 : 0.95}
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      )}
+                    </svg>
                     {(isHovered || isSelected) && (
                       <div className="absolute -top-6 left-0 flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#1a1b1d]/95 border border-[#7baaf7]/40 shadow-md text-[11px] font-medium text-[#e3e3e3] whitespace-nowrap pointer-events-none">
                         <Sparkles className="w-2.5 h-2.5 text-[#9dc0fa]" />

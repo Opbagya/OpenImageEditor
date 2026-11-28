@@ -48,6 +48,7 @@ export interface DetectedObject {
   id: string;
   label: string;
   bbox: BBox;
+  contour?: Array<{ x: number; y: number }>;
 }
 
 export interface TextLayer {

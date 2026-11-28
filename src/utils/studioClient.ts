@@ -734,9 +734,12 @@ export async function runAiEdit(
 }
 
 const DETECT_PROMPT =
-  'Detect up to 10 distinct visible objects or elements in this image (e.g., person, sunglasses, car, sun, scarf, tree, dog). ' +
-  'Return ONLY a JSON array of objects, each with "label" (1-3 words) and "box_2d" as [ymin, xmin, ymax, xmax] integers from 0 to 1000. ' +
-  'Example: [{"label":"Sunglasses","box_2d":[310,360,385,685]}]';
+  'Detect up to 8 distinct, specific foreground/subject elements in this image (e.g., sunglasses, scarf, jacket, face, car, watch, hat — NEVER return a huge box covering the whole image or generic background). ' +
+  'For each element, return ONLY a JSON object with: ' +
+  '"label" (1-3 words), ' +
+  '"box_2d" (tight [ymin, xmin, ymax, xmax] integers 0..1000), and ' +
+  '"contour" (8 to 14 [y, x] points 0..1000 tracing the exact outer silhouette/outline of that element). ' +
+  'Return ONLY a valid JSON array.';
 
 async function downscaleForVision(dataUrl: string, maxDim = 896): Promise<string> {
   return new Promise((resolve) => {
@@ -801,8 +804,23 @@ function parseDetectedObjects(rawText: string): DetectedObject[] {
     const y = Math.max(0, Math.min(1, ymin));
     const w = Math.max(0, Math.min(1 - x, xmax - x));
     const h = Math.max(0, Math.min(1 - y, ymax - y));
-    if (w < 0.025 || h < 0.025 || (w > 0.98 && h > 0.98)) continue;
-    results.push({ id: `obj-${Date.now()}-${i}`, label, bbox: { x, y, w, h } });
+    if (w < 0.025 || h < 0.025 || w * h > 0.82) continue;
+    const rawContour = Array.isArray(item.contour) ? item.contour : null;
+    const contour = rawContour
+      ? rawContour
+          .map((pt) => {
+            if (!Array.isArray(pt) || pt.length < 2) return null;
+            let [py, px] = pt.map(Number);
+            if (!Number.isFinite(py) || !Number.isFinite(px)) return null;
+            if (py > 1.5 || px > 1.5) {
+              py /= 1000;
+              px /= 1000;
+            }
+            return { x: Math.max(0, Math.min(1, px)), y: Math.max(0, Math.min(1, py)) };
+          })
+          .filter((p): p is { x: number; y: number } => Boolean(p))
+      : undefined;
+    results.push({ id: `obj-${Date.now()}-${i}`, label, bbox: { x, y, w, h }, ...(contour && contour.length >= 3 ? { contour } : {}) });
   }
   return results;
 }

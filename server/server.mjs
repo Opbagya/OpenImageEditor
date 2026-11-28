@@ -338,10 +338,12 @@ export async function startStudioServer({ projectDir, port = 4319, lan = false }
           ? `\nQueued targeted edits:\n${body.queue.map((q) => `- ${q.targetTag}: ${q.instruction}`).join('\n')}`
           : '';
         const fullInstruction = [
-          `Edit the image in ./exports/current-canvas.png (see ./exports/annotated.png and ./exports/mask.png if present for circled regions).`,
+          `You are editing the active canvas image at "${join(workDir, 'exports/current-canvas.png')}" (see "${join(workDir, 'exports/annotated.png')}" and "${join(workDir, 'exports/mask.png')}" if present).`,
           `User request: ${userPrompt || 'Edit the active image according to the circled annotations.'}${extraQueue}`,
           `CRITICAL: Preserve all faces 100% identically — do NOT alter facial structure, features, or likeness unless explicitly requested. Keep all unedited regions unchanged.`,
-          `Save the edited image to ./exports/agent-output.png and immediately push it live using:\nnode "${localCliPath}" push-image ./exports/agent-output.png --label "Agent Edit" --server http://127.0.0.1:${portNum}`
+          `How to apply and push your edit live:`,
+          `- If this requires AI image generation/inpainting (adding/swapping objects, sunglasses, cars, backgrounds), run:\n  cd "${activeProjectRoot}" && node "${localCliPath}" edit --prompt "${(userPrompt || 'Edit circled region').replace(/"/g, '\\"')}"`,
+          `- Or if you edit pixels directly with Python/PIL/sips/ffmpeg, save to "${join(workDir, 'exports/agent-output.png')}" and push it live with:\n  node "${localCliPath}" push-image "${join(workDir, 'exports/agent-output.png')}" --label "Agent Edit" --server http://127.0.0.1:${portNum}`
         ].join('\n\n');
 
         let cliArgs;
