@@ -1,6 +1,7 @@
 window.OIE_CONFIG = {
   // Update this one value if you move or fork the GitHub repo
   githubRepo: 'Opbagya/OpenImageEditor',
+  linkedinUrl: 'https://www.linkedin.com/in/onkar-bagimani',
   appName: 'OpenImageEditor',
   version: '1.0.0',
   sha256: {

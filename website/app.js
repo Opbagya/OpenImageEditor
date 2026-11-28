@@ -101,14 +101,29 @@
   var closeContactBtn = document.querySelector('[data-close-contact]');
   var linkedinLink = document.querySelector('[data-linkedin-link]');
   var linkedinLabel = document.querySelector('[data-linkedin-label]');
+  var linkedinScriptLoaded = false;
   if (contactModal) {
-    var liUrl = cfg.linkedinUrl || 'https://www.linkedin.com';
+    var liUrl = cfg.linkedinUrl || 'https://www.linkedin.com/in/onkar-bagimani';
     if (linkedinLink) linkedinLink.setAttribute('href', liUrl);
-    if (linkedinLabel && cfg.linkedinUrl) {
-      linkedinLabel.textContent = cfg.linkedinUrl.replace(/^https?:\/\/(www\.)?/, '');
+    if (linkedinLabel) {
+      linkedinLabel.textContent = liUrl.replace(/^https?:\/\/(www\.)?/, '');
     }
     document.querySelectorAll('[data-open-contact]').forEach(function (btn) {
       btn.addEventListener('click', function () {
+        var badge = contactModal.querySelector('.LI-profile-badge');
+        if (badge) {
+          var isDark = document.documentElement.dataset.theme === 'dark' ||
+            (!document.documentElement.dataset.theme && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          badge.setAttribute('data-theme', isDark ? 'dark' : 'light');
+        }
+        if (!linkedinScriptLoaded) {
+          linkedinScriptLoaded = true;
+          var s = document.createElement('script');
+          s.src = 'https://platform.linkedin.com/badges/js/profile.js';
+          s.async = true;
+          s.defer = true;
+          document.body.appendChild(s);
+        }
         if (contactModal.showModal) contactModal.showModal();
       });
     });

@@ -187,7 +187,7 @@ try {
 await writeFile(join(downloadsDir, 'SHA256SUMS.txt'), sums.join('\n') + '\n', 'utf8');
 await writeFile(
   join(root, 'website', 'config.js'),
-  `window.OIE_CONFIG = {\n  // Update this one value if you move or fork the GitHub repo\n  githubRepo: 'Opbagya/OpenImageEditor',\n  appName: 'OpenImageEditor',\n  version: '1.0.0',\n  sha256: ${JSON.stringify(shaMap, null, 4).replace(/\n/g, '\n  ')}\n};\n`,
+  `window.OIE_CONFIG = {\n  // Update this one value if you move or fork the GitHub repo\n  githubRepo: 'Opbagya/OpenImageEditor',\n  linkedinUrl: 'https://www.linkedin.com/in/onkar-bagimani',\n  appName: 'OpenImageEditor',\n  version: '1.0.0',\n  sha256: ${JSON.stringify(shaMap, null, 4).replace(/\n/g, '\n  ')}\n};\n`,
   'utf8'
 );
 await rm(tmpDir, { recursive: true, force: true });
