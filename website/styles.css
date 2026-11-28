@@ -292,16 +292,14 @@ button { font: inherit; color: inherit; }
 }
 
 .stage-media {
-  aspect-ratio: 16 / 9;
   background: #0e0e10;
   overflow: hidden;
 }
 
 .stage-media img {
   width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: opacity 180ms var(--ease-out);
+  height: auto;
+  display: block;
 }
 
 /* Sections */
