@@ -344,7 +344,7 @@ export async function startStudioServer({ projectDir, port = 4319, lan = false }
 
         let cliArgs;
         if (binName === 'agy' || binName === 'claude') {
-          cliArgs = ['-p', '--dangerously-skip-permissions', fullInstruction];
+          cliArgs = ['--dangerously-skip-permissions', '-p', fullInstruction];
         } else if (binName === 'codex') {
           cliArgs = ['exec', fullInstruction];
         } else {
