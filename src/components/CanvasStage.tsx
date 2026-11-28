@@ -757,21 +757,55 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               </div>
             )}
             {compareMode && previousImageDataUrl && (
+              <div className="absolute top-2 right-2 px-2 py-0.5 rounded bg-black/70 text-[10px] font-medium text-white pointer-events-none">
+                After
+              </div>
+            )}
+            {compareMode && previousImageDataUrl && (
               <div
+                role="slider"
+                aria-label="Compare split"
+                aria-valuemin={4}
+                aria-valuemax={96}
+                aria-valuenow={Math.round(comparePos)}
+                tabIndex={0}
                 data-overlay-interactive="true"
-                className="absolute inset-y-0 z-20 flex items-center"
-                style={{ left: `${comparePos}%` }}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  tryCapturePointer(e.currentTarget, e.pointerId);
+                  e.currentTarget.dataset.dragging = '1';
+                  const rect = frameRef.current?.getBoundingClientRect();
+                  if (rect && rect.width > 0) {
+                    const pct = Math.min(96, Math.max(4, ((e.clientX - rect.left) / rect.width) * 100));
+                    setComparePos(pct);
+                  }
+                }}
+                onPointerMove={(e) => {
+                  if (e.currentTarget.dataset.dragging !== '1') return;
+                  e.stopPropagation();
+                  const rect = frameRef.current?.getBoundingClientRect();
+                  if (rect && rect.width > 0) {
+                    const pct = Math.min(96, Math.max(4, ((e.clientX - rect.left) / rect.width) * 100));
+                    setComparePos(pct);
+                  }
+                }}
+                onPointerUp={(e) => {
+                  delete e.currentTarget.dataset.dragging;
+                }}
+                onPointerCancel={(e) => {
+                  delete e.currentTarget.dataset.dragging;
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowLeft') setComparePos((v) => Math.max(4, v - 3));
+                  if (e.key === 'ArrowRight') setComparePos((v) => Math.min(96, v + 3));
+                }}
+                style={{ left: `${comparePos}%`, touchAction: 'none' }}
+                className="absolute inset-y-0 -translate-x-1/2 w-8 z-20 flex items-center justify-center cursor-ew-resize select-none"
               >
-                <div className="w-0.5 h-full bg-[#7baaf7]" />
-                <input
-                  type="range"
-                  min={5}
-                  max={95}
-                  value={comparePos}
-                  onChange={(e) => setComparePos(Number(e.target.value))}
-                  aria-label="Compare split"
-                  className="absolute -left-16 w-32 opacity-0 cursor-ew-resize h-full"
-                />
+                <div className="w-0.5 h-full bg-[#7baaf7] pointer-events-none" />
+                <div className="absolute w-6 h-6 rounded-full bg-[#1e1f20] border border-[#7baaf7] text-[#9dc0fa] shadow-md flex items-center justify-center text-[10px] font-bold pointer-events-none">
+                  ↔
+                </div>
               </div>
             )}
 
