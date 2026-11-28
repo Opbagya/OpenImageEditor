@@ -3,9 +3,9 @@ import {
   ArrowUp,
   AtSign,
   ChevronDown,
-  Languages,
   Pencil,
   Plus,
+  Type,
   X,
   Eye,
   Layers
@@ -25,6 +25,7 @@ interface PromptBarProps {
   onAttachClick: () => void;
   activeTool: ToolMode;
   onTogglePencil: () => void;
+  onToggleText?: () => void;
   onSubmit: () => void;
   isRunning: boolean;
   providers: ProviderInfo[];
@@ -52,6 +53,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
   onAttachClick,
   activeTool,
   onTogglePencil,
+  onToggleText,
   onSubmit,
   isRunning,
   providers,
@@ -381,22 +383,20 @@ export const PromptBar: React.FC<PromptBarProps> = ({
               </button>
             )}
 
-            {/* Quick In-Image Text / Translate preset */}
-            {hasBaseImage && (
+            {/* Text tool toggle */}
+            {hasBaseImage && onToggleText && (
               <button
                 type="button"
-                onClick={() =>
-                  onChangePrompt(
-                    prompt.trim()
-                      ? `${prompt.trim()} Keep original font style and layout.`
-                      : 'Translate/replace the text in this image to English (or specify language) matching the exact font and background.'
-                  )
-                }
-                data-tooltip="Edit or translate text inside the image"
-                className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/[0.05] hover:bg-white/[0.11] text-xs text-white/75 whitespace-nowrap shrink-0"
+                onClick={onToggleText}
+                data-tooltip="Add or edit text on canvas (T)"
+                className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs whitespace-nowrap shrink-0 transition ${
+                  activeTool === 'text'
+                    ? 'bg-[#7baaf7]/25 text-[#9dc0fa] border border-[#7baaf7]/40'
+                    : 'bg-white/[0.05] hover:bg-white/[0.11] text-white/80'
+                }`}
               >
-                <Languages className="w-3.5 h-3.5" />
-                <span>Text Edit</span>
+                <Type className="w-3.5 h-3.5" />
+                <span>Text</span>
               </button>
             )}
 

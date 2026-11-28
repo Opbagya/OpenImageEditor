@@ -792,6 +792,7 @@ export function App() {
             onAttachClick={() => attachFileInputRef.current?.click()}
             activeTool={activeTool}
             onTogglePencil={() => setActiveTool((t) => (t === 'pencil' ? 'select' : 'pencil'))}
+            onToggleText={() => setActiveTool((t) => (t === 'text' ? 'select' : 'text'))}
             onSubmit={() => handleExecuteEdit()}
             isRunning={isRunning}
             providers={providersState?.providers || []}
