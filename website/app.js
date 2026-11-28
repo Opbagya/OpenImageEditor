@@ -96,6 +96,27 @@
     });
   }
 
+  // Interactive Before / After Vertical Slider
+  document.querySelectorAll('[data-compare]').forEach(function (box) {
+    var dragging = false;
+    var updatePos = function (clientX) {
+      var rect = box.getBoundingClientRect();
+      if (!rect.width) return;
+      var pct = Math.max(4, Math.min(96, ((clientX - rect.left) / rect.width) * 100));
+      box.style.setProperty('--pos', pct.toFixed(1) + '%');
+    };
+    box.addEventListener('pointerdown', function (e) {
+      dragging = true;
+      if (box.setPointerCapture) box.setPointerCapture(e.pointerId);
+      updatePos(e.clientX);
+    });
+    box.addEventListener('pointermove', function (e) {
+      if (dragging) updatePos(e.clientX);
+    });
+    box.addEventListener('pointerup', function () { dragging = false; });
+    box.addEventListener('pointercancel', function () { dragging = false; });
+  });
+
   // Contact modal (LinkedIn only rendered/shown when user opens Contact)
   var contactModal = document.querySelector('[data-contact-modal]');
   var closeContactBtn = document.querySelector('[data-close-contact]');

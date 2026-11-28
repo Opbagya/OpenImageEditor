@@ -19,7 +19,7 @@
   <link rel="preload" href="./images/v2/demo-aviators-result.jpg" as="image" type="image/jpeg" />
   <link rel="icon" href="./icon.svg?v=3" type="image/svg+xml" />
   <link rel="manifest" href="./studio/manifest.webmanifest" />
-  <link rel="stylesheet" href="./styles.css?v=8" />
+  <link rel="stylesheet" href="./styles.css?v=10" />
 </head>
 <body>
   <a class="skip-link" href="#top">Skip to content</a>
@@ -96,7 +96,7 @@
           <li><b>Circle to edit</b><span>Draw a circle, rectangle, lasso, or pencil stroke around what changes; everything outside stays untouched.</span></li>
           <li><b>100% face lock</b><span>Every AI and agent prompt enforces strict facial-structure and identity preservation by default.</span></li>
           <li><b>Smart object scan</b><span>Detect people, sunglasses, and vehicles in one click to move, remove, or swap elements.</span></li>
-          <li><b>@image1 + live web</b><span>Open Pinterest, Google Images, or Pexels from the prompt bar and drag photos directly onto your canvas.</span></li>
+          <li><b>Auto-numbered @image1..N</b><span>Drop as many images as you want from Pinterest, Google, or Pexels — OpenImageEditor tags them <code>@image1</code>, <code>@image2</code>, <code>@image3</code> automatically so you never have to describe them.</span></li>
           <li><b>Sealed BYOK vault</b><span>Gemini, OpenAI, and Anthropic keys are AES-256-GCM encrypted in <code>~/.openimageeditor/vault.json</code>.</span></li>
         </ol>
       </div>
@@ -109,43 +109,83 @@
         <p class="sec-sub">Unedited frames from the studio.</p>
 
         <div class="gallery">
+          <!-- Top-Left: Interactive Before / After Vertical Slider -->
           <figure class="shot">
             <div class="shot-img">
-              <img src="./images/v2/demo-aviators-result.jpg" width="1600" height="900" loading="lazy" alt="Wayfarers swapped for Ray-Ban aviators with face preserved" />
+              <div class="compare-box" data-compare>
+                <img src="./images/v2/demo-aviators-result.jpg" width="1600" height="900" loading="lazy" alt="After: Ray-Ban Aviators with face preserved" />
+                <img class="compare-before" src="./images/v2/demo-circle-sunglasses.jpg" width="1600" height="900" loading="lazy" alt="Before: Wayfarers circled with prompt" />
+                <div class="compare-divider"></div>
+                <div class="compare-handle" aria-hidden="true">&#8596;</div>
+                <span class="compare-tag left">Before · Wayfarers</span>
+                <span class="compare-tag right">After · Aviators</span>
+              </div>
             </div>
             <figcaption>
-              <b>Precision swap, face preserved</b>
-              <span>Circle the sunglasses, type "rayban aviators", and keep the face identical.</span>
+              <b>Slide to compare: Wayfarers &rarr; Aviators</b>
+              <span>Drag the vertical bar to see the circled sunglasses swap while preserving the face 100%.</span>
             </figcaption>
           </figure>
 
+          <!-- Top-Right: Smart Scan with Thin Glowing Outlines on Person & Car -->
           <figure class="shot">
             <div class="shot-img">
-              <img src="./images/v2/demo-urus-result.jpg" width="1600" height="900" loading="lazy" alt="Detected G-Wagon swapped into a black Lamborghini Urus" />
+              <img src="./images/v2/demo-urus-result.jpg" width="1600" height="900" loading="lazy" alt="Detected character and Lamborghini Urus with thin glowing AI outlines" />
+              <svg class="scan-overlay" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                <defs>
+                  <filter id="ai-glow" x="-20%" y="-20%" width="140%" height="140%">
+                    <feGaussianBlur stdDeviation="3" result="blur" />
+                    <feMerge>
+                      <feMergeNode in="blur" />
+                      <feMergeNode in="SourceGraphic" />
+                    </feMerge>
+                  </filter>
+                </defs>
+                <!-- Thin glowing outline on Character -->
+                <polygon
+                  points="760,348 805,342 835,365 848,415 832,455 855,505 882,615 896,755 860,765 715,765 680,750 676,580 698,485 732,445 730,382"
+                  fill="rgba(123, 170, 247, 0.04)"
+                  stroke="#9dc0fa"
+                  stroke-width="2"
+                  stroke-linejoin="round"
+                  filter="url(#ai-glow)"
+                />
+                <!-- Thin glowing outline on Car (Lamborghini Urus) -->
+                <polygon
+                  points="855,498 925,494 958,520 962,575 954,625 896,632 872,580 852,530"
+                  fill="rgba(255, 90, 31, 0.04)"
+                  stroke="#ff8a5c"
+                  stroke-width="2"
+                  stroke-linejoin="round"
+                  filter="url(#ai-glow)"
+                />
+              </svg>
             </div>
             <figcaption>
-              <b>Smart Scan &amp; object swap</b>
-              <span>Isolate background elements and swap them cleanly.</span>
+              <b>Smart Scan &amp; glowing element outlines</b>
+              <span>AI isolates the person and car with thin glowing contours — click any element to move or swap.</span>
             </figcaption>
           </figure>
 
+          <!-- Bottom-Left: Auto-numbered @image1, @image2, @image3 from Pinterest/Google/Pexels -->
           <figure class="shot">
             <div class="shot-img">
-              <img src="./images/feature-attach.webp" width="1600" height="1000" loading="lazy" alt="Reference image dropped onto canvas as @image1" />
+              <img src="./images/v2/demo-pinterest-attach.jpg" width="1600" height="1000" loading="lazy" alt="Live Pinterest window dragging reference photo onto canvas as @image1" />
             </div>
             <figcaption>
-              <b>Drop @image1 from the web</b>
-              <span>Drag from Pinterest, Google Images, or Pexels right onto the canvas.</span>
+              <b>Auto-numbered @image1, @image2, @image3</b>
+              <span>Drop multiple photos from Pinterest, Google, or Pexels — AI tags them serially so you just type <code>@image1</code>, <code>@image2</code> without describing each image.</span>
             </figcaption>
           </figure>
 
+          <!-- Bottom-Right: Agentic Studio & Encrypted Vault -->
           <figure class="shot">
             <div class="shot-img">
               <img src="./images/feature-agents.webp" width="1600" height="1000" loading="lazy" alt="Coding Agents settings showing Antigravity, Claude Code, Codex, and OpenCode" />
             </div>
             <figcaption>
               <b>Agentic studio &amp; local vault</b>
-              <span>Run Antigravity, Claude Code, Codex, or OpenCode locally with encrypted keys.</span>
+              <span>Run Antigravity, Claude Code, Codex, or OpenCode locally with AES-256-GCM encrypted keys.</span>
             </figcaption>
           </figure>
         </div>
@@ -272,7 +312,7 @@
     </div>
   </dialog>
 
-  <script src="./config.js?v=9"></script>
-  <script src="./app.js?v=9"></script>
+  <script src="./config.js?v=10"></script>
+  <script src="./app.js?v=10"></script>
 </body>
 </html>

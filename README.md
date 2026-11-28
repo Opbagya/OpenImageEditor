@@ -26,10 +26,10 @@ Click **Smart Scan** on the left tool rail to detect people, glasses, cars, and 
 | --- | --- |
 | ![Smart object scan detecting elements](https://raw.githubusercontent.com/Opbagya/OpenImageEditor/main/website/images/v2/demo-smart-scan.jpg) | ![Detected car swapped into a black Lamborghini Urus](https://raw.githubusercontent.com/Opbagya/OpenImageEditor/main/website/images/v2/demo-urus-result.jpg) |
 
-### 3. Drop `@image1` Layers & Live Web Inspiration
-Open **Pinterest**, **Google Images**, or **Pexels** directly from the prompt bar, drag photos onto your canvas as `@image1` / `@image2`, or flatten them offline.
+### 3. Auto-numbered `@image1, @image2, @image3` & Live Web Inspiration
+Drop as many reference images as you want from **Pinterest**, **Google Images**, or **Pexels** straight onto your canvas. OpenImageEditor automatically tags them serially as `@image1`, `@image2`, `@image3` — so you never have to describe an image from scratch. Just type `place @image1 on the jacket` or `match @image2`.
 
-![Drop @image1 onto canvas](https://raw.githubusercontent.com/Opbagya/OpenImageEditor/main/website/images/feature-attach.webp)
+![Drop @image1 from Pinterest onto canvas](https://raw.githubusercontent.com/Opbagya/OpenImageEditor/main/website/images/v2/demo-pinterest-attach.jpg)
 
 ### 4. Local Coding Agents & Sealed BYOK Vault
 Use **Antigravity**, **Claude Code**, **OpenAI Codex CLI**, or **OpenCode** directly inside the editor — edits push live to your canvas via WebSocket. Or connect your own **Google Gemini**, **OpenAI**, **Anthropic**, or custom endpoint; keys stay encrypted with **AES-256-GCM** in `~/.openimageeditor/vault.json`.
