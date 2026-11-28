@@ -19,7 +19,7 @@ import {
   Edit3
 } from 'lucide-react';
 import type { ToolMode } from '../types';
-import { PinterestLogo, GoogleLogo, PexelsLogo, PixabayLogo } from './OnlineSearchModal';
+import { PinterestLogo, GoogleLogo, PexelsLogo } from './OnlineSearchModal';
 
 interface TopBarProps {
   projectName: string;
@@ -47,7 +47,7 @@ interface TopBarProps {
   serverAvailable?: boolean;
   activeProviderName: string;
   activeProviderConnected: boolean;
-  onOpenOnlineSearch?: (source: 'pinterest' | 'google' | 'pexels' | 'pixabay') => void;
+  onOpenOnlineSearch?: (source: 'pinterest' | 'google' | 'pexels') => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -303,7 +303,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           )}
         </div>
 
-        {/* Online Photos & Inspiration: Pinterest, Google, Pexels, Pixabay */}
+        {/* Online Photos & Inspiration: Pinterest, Google, Pexels */}
         {onOpenOnlineSearch && (
           <div className="hidden xl:flex items-center gap-1.5 px-2 py-1 rounded-full bg-[#1e1f20]/90 border border-white/10 shrink-0 shadow-sm">
             {/* Pinterest */}
@@ -335,16 +335,6 @@ export const TopBar: React.FC<TopBarProps> = ({
               className="w-6 h-6 rounded-full flex items-center justify-center transition shadow-sm hover:scale-110 active:scale-95 cursor-pointer overflow-hidden hover:brightness-110"
             >
               <PexelsLogo className="w-5 h-5" />
-            </button>
-            {/* Pixabay */}
-            <button
-              type="button"
-              onClick={() => onOpenOnlineSearch('pixabay')}
-              data-tooltip="Pixabay Assets Tab"
-              aria-label="Pixabay"
-              className="w-6 h-6 rounded-full flex items-center justify-center transition shadow-sm hover:scale-110 active:scale-95 cursor-pointer overflow-hidden hover:brightness-110"
-            >
-              <PixabayLogo className="w-5 h-5" />
             </button>
           </div>
         )}
@@ -522,7 +512,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <div className="px-3 py-1 text-[10px] font-semibold text-white/45 uppercase tracking-wider">
                   Online Inspiration
                 </div>
-                <div className="grid grid-cols-4 gap-1 px-2 py-1">
+                <div className="grid grid-cols-3 gap-1 px-2 py-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -561,19 +551,6 @@ export const TopBar: React.FC<TopBarProps> = ({
                       <PexelsLogo className="w-6 h-6" />
                     </span>
                     <span className="text-[10px] text-white/75 font-medium">Pexels</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      onOpenOnlineSearch('pixabay');
-                    }}
-                    className="flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-white/[0.08] transition"
-                  >
-                    <span className="w-7 h-7 rounded-full flex items-center justify-center">
-                      <PixabayLogo className="w-6 h-6" />
-                    </span>
-                    <span className="text-[10px] text-white/75 font-medium">Pixabay</span>
                   </button>
                 </div>
               </>

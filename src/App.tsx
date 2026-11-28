@@ -5,7 +5,7 @@ import { PromptBar } from './components/PromptBar';
 import { SettingsModal, DEFAULT_AGENTS } from './components/SettingsModal';
 import { WelcomeSetupModal } from './components/WelcomeSetupModal';
 import { ExportModal } from './components/ExportModal';
-import { OnlineSearchModal, type OnlineSource } from './components/OnlineSearchModal';
+import { OnlineSearchModal, cleanImageUrl, type OnlineSource } from './components/OnlineSearchModal';
 import { SidePanels } from './components/SidePanels';
 import { FastTooltip } from './components/FastTooltip';
 import type {
@@ -288,83 +288,121 @@ export function App() {
     }
   };
 
-  const handleAttachFromUrl = async (url: string, asBase = false) => {
+  const handleAttachFromUrl = async (rawUrl: string, asBase = false) => {
+    const url = cleanImageUrl(rawUrl);
+    if (!url || (!url.startsWith('http://') && !url.startsWith('https://') && !url.startsWith('data:image/'))) {
+      showToast('Invalid image link', 'error');
+      return;
+    }
+
     try {
-      showToast('Loading online image...');
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => {
-        const c = document.createElement('canvas');
-        c.width = img.naturalWidth || 1024;
-        c.height = img.naturalHeight || 1024;
-        const ctx = c.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(img, 0, 0);
-          let dataUrl = '';
-          try {
-            dataUrl = c.toDataURL('image/jpeg', 0.95);
-          } catch {
-            dataUrl = url;
-          }
-          if (asBase || !projectRef.current.baseImageDataUrl) {
-            setProject((prev) => commitVersion(dataUrl, c.width, c.height, 'Added from Web', 'local', {
+      showToast('Adding image to canvas...');
+
+      const applyImageToProject = (dataUrl: string, width: number, height: number) => {
+        const w = width || 1024;
+        const h = height || 1024;
+        if (asBase || !projectRef.current.baseImageDataUrl) {
+          setProject((prev) =>
+            commitVersion(dataUrl, w, h, 'Added from Web', 'local', {
               ...prev,
               name: prev.name && prev.name !== 'Untitled' ? prev.name : 'online-photo'
-            }));
-            showToast('Set as canvas background');
-          } else {
-            const snap = projectRef.current;
-            const existingNums = snap.attachments.map((a) => Number(a.tag.replace('@image', '')) || 0);
-            const nextNum = Math.max(0, ...existingNums, snap.attachments.length) + 1;
-            const assignedTag = `@image${nextNum}`;
-            const item: AttachmentItem = {
-              id: `att-${Date.now()}-${nextNum}`,
-              tag: assignedTag,
-              name: `web-photo-${nextNum}`,
-              dataUrl,
-              naturalWidth: c.width,
-              naturalHeight: c.height,
-              x: 0.3,
-              y: 0.2,
-              w: 0.4,
-              h: Math.min(0.65, Math.max(0.14, (0.4 * (snap.canvasWidth / snap.canvasHeight)) / (c.width / c.height))),
-              opacity: 1,
-              mode: 'overlay',
-              instruction: ''
-            };
-            setProject((prev) => ({ ...prev, attachments: [...prev.attachments, item] }));
-            setSelectedAttachmentId(item.id);
-            showToast(`Attached ${assignedTag}`);
-          }
-        }
-      };
-      img.onerror = () => {
-        if (asBase || !projectRef.current.baseImageDataUrl) {
-          setProject((prev) => commitVersion(url, 1024, 1024, 'Added from Web', 'local', prev));
+            })
+          );
           showToast('Set as canvas background');
         } else {
           const snap = projectRef.current;
-          const nextNum = snap.attachments.length + 1;
+          const existingNums = snap.attachments.map((a) => Number(a.tag.replace('@image', '')) || 0);
+          const nextNum = Math.max(0, ...existingNums, snap.attachments.length) + 1;
+          const assignedTag = `@image${nextNum}`;
           const item: AttachmentItem = {
             id: `att-${Date.now()}-${nextNum}`,
-            tag: `@image${nextNum}`,
+            tag: assignedTag,
             name: `web-photo-${nextNum}`,
-            dataUrl: url,
-            naturalWidth: 1024,
-            naturalHeight: 1024,
+            dataUrl,
+            naturalWidth: w,
+            naturalHeight: h,
             x: 0.3,
             y: 0.2,
             w: 0.4,
-            h: 0.4,
+            h: Math.min(0.65, Math.max(0.14, (0.4 * (snap.canvasWidth / snap.canvasHeight)) / (w / h))),
             opacity: 1,
             mode: 'overlay',
             instruction: ''
           };
           setProject((prev) => ({ ...prev, attachments: [...prev.attachments, item] }));
-          showToast(`Attached @image${nextNum}`);
+          setSelectedAttachmentId(item.id);
+          showToast(`Attached ${assignedTag}`);
         }
       };
-      img.src = url;
+
+      // 1. If it's already a data: URL:
+      if (url.startsWith('data:image/')) {
+        const img = new Image();
+        img.onload = () => applyImageToProject(url, img.naturalWidth, img.naturalHeight);
+        img.onerror = () => applyImageToProject(url, 1024, 1024);
+        img.src = url;
+        return;
+      }
+
+      // 2. Fetch as blob directly (converts to base64 dataUrl so it is 100% immune to CORS canvas breaks)
+      try {
+        const res = await fetch(url, { mode: 'cors' });
+        if (res.ok) {
+          const blob = await res.blob();
+          if (blob.type.startsWith('image/') || blob.size > 0) {
+            const reader = new FileReader();
+            reader.onload = () => {
+              const dataUrl = reader.result as string;
+              const img = new Image();
+              img.onload = () => applyImageToProject(dataUrl, img.naturalWidth, img.naturalHeight);
+              img.onerror = () => applyImageToProject(dataUrl, 1024, 1024);
+              img.src = dataUrl;
+            };
+            reader.readAsDataURL(blob);
+            return;
+          }
+        }
+      } catch {
+        // Fallback to Image() element loader
+      }
+
+      // 3. Fallback: Load via Image element with crossOrigin='anonymous' and no-referrer
+      const imgWithCors = new Image();
+      imgWithCors.crossOrigin = 'anonymous';
+      imgWithCors.referrerPolicy = 'no-referrer';
+      imgWithCors.onload = () => {
+        try {
+          const c = document.createElement('canvas');
+          c.width = imgWithCors.naturalWidth || 1024;
+          c.height = imgWithCors.naturalHeight || 1024;
+          const ctx = c.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(imgWithCors, 0, 0);
+            const dataUrl = c.toDataURL('image/jpeg', 0.95);
+            applyImageToProject(dataUrl, c.width, c.height);
+            return;
+          }
+        } catch {
+          // If canvas tainted, use url directly
+        }
+        applyImageToProject(url, imgWithCors.naturalWidth || 1024, imgWithCors.naturalHeight || 1024);
+      };
+
+      imgWithCors.onerror = () => {
+        // 4. Fallback without crossOrigin (for servers that reject CORS but allow standard direct image display)
+        const plainImg = new Image();
+        plainImg.referrerPolicy = 'no-referrer';
+        plainImg.onload = () => {
+          applyImageToProject(url, plainImg.naturalWidth || 1024, plainImg.naturalHeight || 1024);
+        };
+        plainImg.onerror = () => {
+          // Last resort: pass URL with no-referrer
+          applyImageToProject(url, 1024, 1024);
+        };
+        plainImg.src = url;
+      };
+
+      imgWithCors.src = url;
     } catch {
       showToast('Failed to add image from web', 'error');
     }

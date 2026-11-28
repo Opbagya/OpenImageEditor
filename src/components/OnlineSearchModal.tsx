@@ -11,7 +11,7 @@ import {
   Link2
 } from 'lucide-react';
 
-export type OnlineSource = 'pinterest' | 'google' | 'pexels' | 'pixabay';
+export type OnlineSource = 'pinterest' | 'google' | 'pexels';
 
 interface OnlineSearchModalProps {
   open: boolean;
@@ -28,6 +28,57 @@ export interface ImageResult {
   author?: string;
   source: OnlineSource;
   sourceUrl?: string;
+}
+
+// Extract and clean image URLs from drag-and-drop payloads
+export function cleanImageUrl(rawUrl: string): string {
+  let url = rawUrl.trim();
+  url = url.replace(/&amp;/g, '&');
+
+  // Google Images redirect: https://www.google.com/imgres?imgurl=https%3A%2F%2F...
+  if (url.includes('google.') && url.includes('imgurl=')) {
+    const m = url.match(/[?&]imgurl=([^&]+)/);
+    if (m?.[1]) {
+      try {
+        return decodeURIComponent(m[1]);
+      } catch {}
+    }
+  }
+
+  // Bing Images redirect: ...&mediaurl=https%3A%2F%2F...
+  if (url.includes('mediaurl=')) {
+    const m = url.match(/[?&]mediaurl=([^&]+)/);
+    if (m?.[1]) {
+      try {
+        return decodeURIComponent(m[1]);
+      } catch {}
+    }
+  }
+
+  return url;
+}
+
+export function extractImageUrlFromDrop(dataTransfer: DataTransfer): string | null {
+  // 1. Custom app payload
+  const oie = dataTransfer.getData('application/x-oie-image');
+  if (oie) return cleanImageUrl(oie);
+
+  // 2. Check text/html for <img src="...">
+  const html = dataTransfer.getData('text/html');
+  if (html) {
+    const match = html.match(/<img[^>]+src=["']([^"']+)["']/i);
+    if (match?.[1]) {
+      return cleanImageUrl(match[1]);
+    }
+  }
+
+  // 3. Check uri-list or text/plain
+  const raw = dataTransfer.getData('text/uri-list') || dataTransfer.getData('text/plain');
+  if (raw) {
+    return cleanImageUrl(raw);
+  }
+
+  return null;
 }
 
 // Authentic brand SVG logos
@@ -57,17 +108,6 @@ export const PexelsLogo: React.FC<{ className?: string }> = ({ className = 'w-4 
   </svg>
 );
 
-export const PixabayLogo: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none">
-    <rect width="24" height="24" rx="5.5" fill="#FFFFFF" />
-    <path
-      fill="#050505"
-      fillRule="evenodd"
-      d="M2 0a2 2 0 0 0-2 2v20a2 2 0 0 0 2 2h20a2 2 0 0 0 2-2V2a2 2 0 0 0-2-2Zm10.193 5.5h2.499l1.967 2.872L18.854 5.5h2.482l-3.579 4.592 3.91 4.813h-2.638l-2.395-3.064-2.15 3.064h-2.579l3.579-4.813zm-5.045.004c1.32.033 2.42.49 3.3 1.371.879.881 1.335 1.986 1.37 3.317-.035 1.331-.491 2.441-1.37 3.328-.88.887-1.98 1.346-3.3 1.38H4.346v3.768H2.5v-8.476c.032-1.33.486-2.436 1.359-3.317.873-.88 1.97-1.338 3.29-1.37Zm0 1.864c-.797.02-1.46.294-1.985.823-.525.53-.797 1.196-.817 2v2.847h2.802c.808-.019 1.476-.294 2.003-.826.528-.532.8-1.206.82-2.02-.02-.805-.292-1.47-.82-2-.527-.53-1.195-.805-2.003-.824Z"
-    />
-  </svg>
-);
-
 export const getSourceWebUrl = (source: OnlineSource, query = '') => {
   const enc = encodeURIComponent(query.trim() || 'aesthetic wallpaper photography');
   switch (source) {
@@ -83,10 +123,6 @@ export const getSourceWebUrl = (source: OnlineSource, query = '') => {
       return query.trim()
         ? `https://www.pexels.com/search/${enc}/`
         : 'https://www.pexels.com';
-    case 'pixabay':
-      return query.trim()
-        ? `https://pixabay.com/images/search/${enc}/`
-        : 'https://pixabay.com';
   }
 };
 
@@ -227,26 +263,6 @@ const CURATED_INSPIRATIONS: Record<OnlineSource, ImageResult[]> = {
       source: 'pexels',
       sourceUrl: 'https://www.pexels.com'
     }
-  ],
-  pixabay: [
-    {
-      id: 'pix-1',
-      title: 'Cosmic Starry Milky Way Sky',
-      thumbnail: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=600&auto=format&fit=crop&q=80',
-      full: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=1600&auto=format&fit=crop&q=90',
-      author: 'NASA Space',
-      source: 'pixabay',
-      sourceUrl: 'https://pixabay.com'
-    },
-    {
-      id: 'pix-2',
-      title: 'Vibrant Sunset Clouds Gradient',
-      thumbnail: 'https://images.unsplash.com/photo-1495616811223-4d98c6e9c869?w=600&auto=format&fit=crop&q=80',
-      full: 'https://images.unsplash.com/photo-1495616811223-4d98c6e9c869?w=1600&auto=format&fit=crop&q=90',
-      author: 'Sunset Glow',
-      source: 'pixabay',
-      sourceUrl: 'https://pixabay.com'
-    }
   ]
 };
 
@@ -385,7 +401,7 @@ export const OnlineSearchModal: React.FC<OnlineSearchModalProps> = ({
   const handlePasteSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!pastedUrl.trim()) return;
-    onSelectImage(pastedUrl.trim(), false);
+    onSelectImage(cleanImageUrl(pastedUrl.trim()), false);
     setPastedUrl('');
   };
 
@@ -426,62 +442,48 @@ export const OnlineSearchModal: React.FC<OnlineSearchModalProps> = ({
           </div>
         </div>
 
-        {/* Brand Tabs with Official Logos */}
-        <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-black/40 border border-white/5">
+        {/* 3 Brand Tabs with Official Logos (Pinterest, Google, Pexels) */}
+        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-black/40 border border-white/5">
           {/* Pinterest */}
           <button
             type="button"
             onClick={() => handleSourceChange('pinterest')}
-            className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl text-xs font-medium transition cursor-pointer ${
+            className={`flex items-center justify-center gap-2 py-2 px-2.5 rounded-xl text-xs font-medium transition cursor-pointer ${
               source === 'pinterest'
                 ? 'bg-[#E60023] text-white shadow-md'
                 : 'text-white/60 hover:text-white hover:bg-white/[0.06]'
             }`}
           >
-            <PinterestLogo className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Pinterest</span>
+            <PinterestLogo className="w-4 h-4 shrink-0" />
+            <span className="font-semibold">Pinterest</span>
           </button>
 
           {/* Google */}
           <button
             type="button"
             onClick={() => handleSourceChange('google')}
-            className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl text-xs font-medium transition cursor-pointer ${
+            className={`flex items-center justify-center gap-2 py-2 px-2.5 rounded-xl text-xs font-medium transition cursor-pointer ${
               source === 'google'
                 ? 'bg-white text-[#1f1f1f] shadow-md font-semibold'
                 : 'text-white/60 hover:text-white hover:bg-white/[0.06]'
             }`}
           >
-            <GoogleLogo className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Google</span>
+            <GoogleLogo className="w-4 h-4 shrink-0" />
+            <span className="font-semibold">Google</span>
           </button>
 
           {/* Pexels */}
           <button
             type="button"
             onClick={() => handleSourceChange('pexels')}
-            className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl text-xs font-medium transition cursor-pointer ${
+            className={`flex items-center justify-center gap-2 py-2 px-2.5 rounded-xl text-xs font-medium transition cursor-pointer ${
               source === 'pexels'
                 ? 'bg-[#05A081] text-white shadow-md'
                 : 'text-white/60 hover:text-white hover:bg-white/[0.06]'
             }`}
           >
-            <PexelsLogo className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Pexels</span>
-          </button>
-
-          {/* Pixabay */}
-          <button
-            type="button"
-            onClick={() => handleSourceChange('pixabay')}
-            className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl text-xs font-medium transition cursor-pointer ${
-              source === 'pixabay'
-                ? 'bg-[#000000] text-white border border-white/20 shadow-md font-semibold'
-                : 'text-white/60 hover:text-white hover:bg-white/[0.06]'
-            }`}
-          >
-            <PixabayLogo className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Pixabay</span>
+            <PexelsLogo className="w-4 h-4 shrink-0" />
+            <span className="font-semibold">Pexels</span>
           </button>
         </div>
       </div>
@@ -528,7 +530,7 @@ export const OnlineSearchModal: React.FC<OnlineSearchModalProps> = ({
 
       {/* Floating browser extension preview banner */}
       <div className="flex items-center justify-between px-4 py-1.5 bg-[#1e2024]/80 border-b border-white/[0.06] text-[11px] text-white/65">
-        <span className="truncate">Drag any photo directly onto the canvas</span>
+        <span className="truncate">Drag any photo directly onto canvas</span>
         <button
           type="button"
           onClick={() => openFloatingTab(source, query)}
@@ -568,6 +570,8 @@ export const OnlineSearchModal: React.FC<OnlineSearchModalProps> = ({
                 onDragStart={(e) => {
                   e.dataTransfer.setData('text/plain', img.full);
                   e.dataTransfer.setData('application/x-oie-image', img.full);
+                  e.dataTransfer.setData('text/uri-list', img.full);
+                  e.dataTransfer.setData('text/html', `<img src="${img.full}" alt="${img.title}"/>`);
                 }}
                 className="group relative rounded-2xl overflow-hidden bg-black/40 border border-white/[0.08] hover:border-white/25 transition shadow-sm hover:shadow-xl aspect-square flex flex-col cursor-grab active:cursor-grabbing"
               >
@@ -575,6 +579,7 @@ export const OnlineSearchModal: React.FC<OnlineSearchModalProps> = ({
                   src={img.thumbnail}
                   alt={img.title}
                   loading="lazy"
+                  referrerPolicy="no-referrer"
                   className="w-full h-full object-cover group-hover:scale-105 transition duration-300 pointer-events-none"
                 />
 
@@ -589,7 +594,7 @@ export const OnlineSearchModal: React.FC<OnlineSearchModalProps> = ({
                         href={img.sourceUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        title="View pin/source"
+                        title="View source"
                         className="w-6 h-6 rounded-full bg-black/60 hover:bg-black text-white flex items-center justify-center backdrop-blur-sm transition"
                       >
                         <ExternalLink className="w-3 h-3" />
@@ -638,7 +643,7 @@ export const OnlineSearchModal: React.FC<OnlineSearchModalProps> = ({
               type="url"
               value={pastedUrl}
               onChange={(e) => setPastedUrl(e.target.value)}
-              placeholder="Paste direct photo or pin image URL..."
+              placeholder="Paste direct photo link..."
               className="w-full pl-8 pr-2.5 py-1.5 rounded-xl bg-white/[0.05] border border-white/10 text-white placeholder-white/30 text-xs focus:outline-none focus:border-[#7baaf7]"
             />
           </div>

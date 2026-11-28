@@ -25,6 +25,7 @@ import type {
   ToolMode
 } from '../types';
 import { buildCssFilterString, computeBBox } from '../utils/canvasMath';
+import { extractImageUrlFromDrop } from './OnlineSearchModal';
 
 export interface CanvasInteractiveOverlay {
   mode: 'bg-refine' | 'watermark-remove' | 'privacy-blur';
@@ -577,10 +578,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       onDrop={(e) => {
         e.preventDefault();
         setDragOver(false);
-        const customUrl =
-          e.dataTransfer.getData('application/x-oie-image') ||
-          e.dataTransfer.getData('text/uri-list') ||
-          e.dataTransfer.getData('text/plain');
+        const customUrl = extractImageUrlFromDrop(e.dataTransfer);
         if (customUrl && (customUrl.startsWith('http://') || customUrl.startsWith('https://') || customUrl.startsWith('data:image/'))) {
           onDropUrl?.(customUrl, !baseImageDataUrl);
           return;
@@ -1040,7 +1038,13 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         : 'ring-1 ring-dashed ring-[#7baaf7]/55 bg-[#7baaf7]/[0.05] hover:ring-[#7baaf7]/90'
                     }`}
                   >
-                    <img src={att.dataUrl} alt={att.tag} draggable={false} className="w-full h-full object-contain pointer-events-none rounded-sm" />
+                    <img
+                      src={att.dataUrl}
+                      alt={att.tag}
+                      referrerPolicy="no-referrer"
+                      draggable={false}
+                      className="w-full h-full object-contain pointer-events-none rounded-sm"
+                    />
                     <span className="absolute -top-5 left-0 px-1.5 py-0.5 rounded-md bg-[#1e1f20]/95 border border-[#7baaf7]/45 text-[10px] font-semibold text-[#9dc0fa] shadow whitespace-nowrap pointer-events-none">
                       {att.tag} {isSel ? '• drag to position' : ''}
                     </span>
