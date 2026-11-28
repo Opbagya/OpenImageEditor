@@ -690,17 +690,25 @@ export function App() {
         onToggleAdjust={() => {
           setAdjustOpen((v) => !v);
           setHistoryOpen(false);
+          setOnlineSearchOpen(false);
         }}
         historyOpen={historyOpen}
         onToggleHistory={() => {
           setHistoryOpen((v) => !v);
           setAdjustOpen(false);
+          setOnlineSearchOpen(false);
         }}
         onOpenExport={() => setExportOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenOnlineSearch={(src) => {
-          setOnlineSearchSource(src);
-          setOnlineSearchOpen(true);
+          setAdjustOpen(false);
+          setHistoryOpen(false);
+          if (onlineSearchOpen && onlineSearchSource === src) {
+            setOnlineSearchOpen(false);
+          } else {
+            setOnlineSearchSource(src);
+            setOnlineSearchOpen(true);
+          }
         }}
         serverAvailable={serverAvailable}
         activeProviderName={activeHeaderLabel}

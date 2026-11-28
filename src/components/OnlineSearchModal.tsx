@@ -7,9 +7,7 @@ import {
   X,
   Image as ImageIcon,
   Check,
-  Maximize2,
-  Minimize2,
-  RefreshCw,
+  RotateCw,
   Link2
 } from 'lucide-react';
 
@@ -22,7 +20,7 @@ interface OnlineSearchModalProps {
   onSelectImage: (dataUrlOrHttpUrl: string, asBase?: boolean) => void;
 }
 
-interface ImageResult {
+export interface ImageResult {
   id: string;
   title: string;
   thumbnail: string;
@@ -32,7 +30,76 @@ interface ImageResult {
   sourceUrl?: string;
 }
 
-// Built-in curated high-res inspirations so window is instantly full of ideas
+// Authentic brand SVG logos
+export const PinterestLogo: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg className={className} viewBox="0 0 24 24" fill="none">
+    <circle cx="12" cy="12" r="12" fill="#E60023" />
+    <path
+      fill="#FFFFFF"
+      d="M12.017 3.5c-4.694 0-8.5 3.806-8.5 8.5 0 3.593 2.235 6.666 5.394 7.915-.075-.672-.142-1.704.03-2.438.155-.664.997-4.225.997-4.225s-.255-.51-.255-1.264c0-1.185.687-2.07 1.542-2.07.727 0 1.078.546 1.078 1.2 0 .73-.465 1.824-.706 2.837-.2.848.425 1.54 1.262 1.54 1.515 0 2.68-1.597 2.68-3.902 0-2.04-1.466-3.466-3.56-3.466-2.424 0-3.847 1.818-3.847 3.696 0 .732.282 1.518.634 1.944.07.085.08.16.059.246-.064.267-.208.847-.236.965-.037.156-.123.189-.285.114-1.065-.496-1.73-2.052-1.73-3.303 0-2.688 1.953-5.158 5.63-5.158 2.956 0 5.253 2.106 5.253 4.922 0 2.937-1.851 5.3-4.42 5.3-.863 0-1.674-.449-1.952-.979l-.531 2.026c-.192.74-.712 1.668-1.06 2.233.799.247 1.644.381 2.52.381 4.694 0 8.5-3.806 8.5-8.5 0-4.694-3.806-8.5-8.5-8.5z"
+    />
+  </svg>
+);
+
+export const GoogleLogo: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg className={className} viewBox="0 0 24 24">
+    <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.8-2.4 3.65v3.03h3.88c2.27-2.09 3.665-5.17 3.665-9.12z" />
+    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.03c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.13C3.26 21.41 7.34 24 12 24z" />
+    <path fill="#FBBC05" d="M5.28 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.57H1.25C.45 8.16 0 9.98 0 12c0 2.02.45 3.84 1.25 5.43l4.03-3.14z" />
+    <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.34 0 3.26 2.59 1.25 6.57l4.03 3.14c.95-2.83 3.6-4.96 6.72-4.96z" />
+  </svg>
+);
+
+export const PexelsLogo: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg className={className} viewBox="0 0 24 24" fill="none">
+    <rect width="24" height="24" rx="6" fill="#05A081" />
+    <path d="M7 6.5h5.8a4.2 4.2 0 0 1 0 8.4H9.8V18H7V6.5zm2.8 5.7h3a1.5 1.5 0 0 0 0-3h-3v3z" fill="#FFFFFF" />
+  </svg>
+);
+
+export const PixabayLogo: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg className={className} viewBox="0 0 24 24" fill="none">
+    <circle cx="12" cy="12" r="12" fill="#02be64" />
+    <path d="M8 6.5h5.2a4.2 4.2 0 0 1 0 8.4H10.5V18H8V6.5zm2.5 5.7h2.7a1.5 1.5 0 0 0 0-3h-2.7v3z" fill="#FFFFFF" />
+  </svg>
+);
+
+export const getSourceWebUrl = (source: OnlineSource, query = '') => {
+  const enc = encodeURIComponent(query.trim() || 'aesthetic wallpaper photography');
+  switch (source) {
+    case 'pinterest':
+      return query.trim()
+        ? `https://www.pinterest.com/search/pins/?q=${enc}`
+        : 'https://www.pinterest.com/today/';
+    case 'google':
+      return query.trim()
+        ? `https://www.google.com/search?tbm=isch&q=${enc}`
+        : 'https://images.google.com';
+    case 'pexels':
+      return query.trim()
+        ? `https://www.pexels.com/search/${enc}/`
+        : 'https://www.pexels.com';
+    case 'pixabay':
+      return query.trim()
+        ? `https://pixabay.com/images/search/${enc}/`
+        : 'https://pixabay.com';
+  }
+};
+
+export const openFloatingTab = (source: OnlineSource, query = '') => {
+  const url = getSourceWebUrl(source, query);
+  const width = 520;
+  const height = 740;
+  const left = Math.max(20, window.screen.width - width - 24);
+  const top = 70;
+  window.open(
+    url,
+    `OIE_Tab_${source}`,
+    `width=${width},height=${height},left=${left},top=${top},popup=1,location=yes,status=no,resizable=yes,scrollbars=yes`
+  );
+};
+
+// Rich default inspirations
 const CURATED_INSPIRATIONS: Record<OnlineSource, ImageResult[]> = {
   pinterest: [
     {
@@ -55,12 +122,12 @@ const CURATED_INSPIRATIONS: Record<OnlineSource, ImageResult[]> = {
     },
     {
       id: 'pin-3',
-      title: 'Minimalist Matte Studio Headphones',
-      thumbnail: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600&auto=format&fit=crop&q=80',
-      full: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=1600&auto=format&fit=crop&q=90',
-      author: 'C-Headphones',
+      title: 'Retro Sunglasses & Summer Aesthetic',
+      thumbnail: 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=600&auto=format&fit=crop&q=80',
+      full: 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=1600&auto=format&fit=crop&q=90',
+      author: 'Ethan Robertson',
       source: 'pinterest',
-      sourceUrl: 'https://www.pinterest.com/search/pins/?q=minimalist+product+design'
+      sourceUrl: 'https://www.pinterest.com/search/pins/?q=vintage+sunglasses+aesthetic'
     },
     {
       id: 'pin-4',
@@ -73,12 +140,12 @@ const CURATED_INSPIRATIONS: Record<OnlineSource, ImageResult[]> = {
     },
     {
       id: 'pin-5',
-      title: 'Retro Sunglasses & Vintage Film Grain',
-      thumbnail: 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=600&auto=format&fit=crop&q=80',
-      full: 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=1600&auto=format&fit=crop&q=90',
-      author: 'Ethan Robertson',
+      title: 'Minimalist Matte Studio Headphones',
+      thumbnail: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600&auto=format&fit=crop&q=80',
+      full: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=1600&auto=format&fit=crop&q=90',
+      author: 'C-Headphones',
       source: 'pinterest',
-      sourceUrl: 'https://www.pinterest.com/search/pins/?q=vintage+sunglasses+aesthetic'
+      sourceUrl: 'https://www.pinterest.com/search/pins/?q=minimalist+product+design'
     },
     {
       id: 'pin-6',
@@ -102,28 +169,28 @@ const CURATED_INSPIRATIONS: Record<OnlineSource, ImageResult[]> = {
     },
     {
       id: 'goog-2',
-      title: 'Modern Architecture Concrete Curve',
-      thumbnail: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?w=600&auto=format&fit=crop&q=80',
-      full: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?w=1600&auto=format&fit=crop&q=90',
-      author: 'Joel Filipe',
+      title: 'Classic Vintage Aviator Sunglasses',
+      thumbnail: 'https://images.unsplash.com/photo-1473496169904-658ba7c44d8a?w=600&auto=format&fit=crop&q=80',
+      full: 'https://images.unsplash.com/photo-1473496169904-658ba7c44d8a?w=1600&auto=format&fit=crop&q=90',
+      author: 'Aviator Vintage',
       source: 'google',
       sourceUrl: 'https://images.google.com'
     },
     {
       id: 'goog-3',
-      title: 'Deep Space Galaxy Nebula Stars',
-      thumbnail: 'https://images.unsplash.com/photo-1462331940025-496dfbfc7564?w=600&auto=format&fit=crop&q=80',
-      full: 'https://images.unsplash.com/photo-1462331940025-496dfbfc7564?w=1600&auto=format&fit=crop&q=90',
-      author: 'NASA Starfield',
+      title: 'Neon Tokyo Alleyway at Night',
+      thumbnail: 'https://images.unsplash.com/photo-1503899036084-c55cdd92da26?w=600&auto=format&fit=crop&q=80',
+      full: 'https://images.unsplash.com/photo-1503899036084-c55cdd92da26?w=1600&auto=format&fit=crop&q=90',
+      author: 'Masashi Wakui',
       source: 'google',
       sourceUrl: 'https://images.google.com'
     },
     {
       id: 'goog-4',
-      title: 'Clean Minimal Quartz Textured Surface',
-      thumbnail: 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=600&auto=format&fit=crop&q=80',
-      full: 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=1600&auto=format&fit=crop&q=90',
-      author: 'Texture Studio',
+      title: 'Desert Dunes at Twilight',
+      thumbnail: 'https://images.unsplash.com/photo-1509316975850-ff9c5deb0cd9?w=600&auto=format&fit=crop&q=80',
+      full: 'https://images.unsplash.com/photo-1509316975850-ff9c5deb0cd9?w=1600&auto=format&fit=crop&q=90',
+      author: 'Jeremy Bishop',
       source: 'google',
       sourceUrl: 'https://images.google.com'
     }
@@ -131,28 +198,28 @@ const CURATED_INSPIRATIONS: Record<OnlineSource, ImageResult[]> = {
   pexels: [
     {
       id: 'pex-1',
-      title: 'Snowy Pine Forest Trail in Winter',
-      thumbnail: 'https://images.unsplash.com/photo-1483921020237-2ff51e8e4b22?w=600&auto=format&fit=crop&q=80',
-      full: 'https://images.unsplash.com/photo-1483921020237-2ff51e8e4b22?w=1600&auto=format&fit=crop&q=90',
-      author: 'Pexels Collection',
+      title: 'Tropical Ocean Waves & Foam',
+      thumbnail: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=600&auto=format&fit=crop&q=80',
+      full: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=1600&auto=format&fit=crop&q=90',
+      author: 'Sean Oulashin',
       source: 'pexels',
       sourceUrl: 'https://www.pexels.com'
     },
     {
       id: 'pex-2',
-      title: 'Emerald Green Glowing Lights',
-      thumbnail: 'https://images.unsplash.com/photo-1517411032315-54ef2cb783bb?w=600&auto=format&fit=crop&q=80',
-      full: 'https://images.unsplash.com/photo-1517411032315-54ef2cb783bb?w=1600&auto=format&fit=crop&q=90',
-      author: 'Night Explorer',
+      title: 'Urban Street Style & Sunglasses',
+      thumbnail: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=600&auto=format&fit=crop&q=80',
+      full: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=1600&auto=format&fit=crop&q=90',
+      author: 'Aiony Haust',
       source: 'pexels',
       sourceUrl: 'https://www.pexels.com'
     },
     {
       id: 'pex-3',
-      title: 'Warm Candle Coffee Lifestyle',
-      thumbnail: 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=600&auto=format&fit=crop&q=80',
-      full: 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=1600&auto=format&fit=crop&q=90',
-      author: 'Warm Tones',
+      title: 'Misty Pine Forest Trail',
+      thumbnail: 'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=600&auto=format&fit=crop&q=80',
+      full: 'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=1600&auto=format&fit=crop&q=90',
+      author: 'David Vig',
       source: 'pexels',
       sourceUrl: 'https://www.pexels.com'
     }
@@ -160,44 +227,34 @@ const CURATED_INSPIRATIONS: Record<OnlineSource, ImageResult[]> = {
   pixabay: [
     {
       id: 'pix-1',
-      title: 'Vibrant Cosmic Galaxy Nebula',
-      thumbnail: 'https://images.unsplash.com/photo-1538370965046-79c0d6907d47?w=600&auto=format&fit=crop&q=80',
-      full: 'https://images.unsplash.com/photo-1538370965046-79c0d6907d47?w=1600&auto=format&fit=crop&q=90',
-      author: 'Pixabay Artist',
+      title: 'Cosmic Starry Milky Way Sky',
+      thumbnail: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=600&auto=format&fit=crop&q=80',
+      full: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=1600&auto=format&fit=crop&q=90',
+      author: 'NASA Space',
       source: 'pixabay',
       sourceUrl: 'https://pixabay.com'
     },
     {
       id: 'pix-2',
-      title: 'Golden Sunset Ocean Horizon',
-      thumbnail: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=600&auto=format&fit=crop&q=80',
-      full: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=1600&auto=format&fit=crop&q=90',
-      author: 'Ocean Vibes',
-      source: 'pixabay',
-      sourceUrl: 'https://pixabay.com'
-    },
-    {
-      id: 'pix-3',
-      title: 'Atmospheric Foggy Forest Dawn',
-      thumbnail: 'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=600&auto=format&fit=crop&q=80',
-      full: 'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=1600&auto=format&fit=crop&q=90',
-      author: 'Morning Pine',
+      title: 'Vibrant Sunset Clouds Gradient',
+      thumbnail: 'https://images.unsplash.com/photo-1495616811223-4d98c6e9c869?w=600&auto=format&fit=crop&q=80',
+      full: 'https://images.unsplash.com/photo-1495616811223-4d98c6e9c869?w=1600&auto=format&fit=crop&q=90',
+      author: 'Sunset Glow',
       source: 'pixabay',
       sourceUrl: 'https://pixabay.com'
     }
   ]
 };
 
-const SUGGESTIONS = [
+const SUGGESTED_TAGS = [
+  'Retro Sunglasses',
   'Aurora Borealis',
   'Cyberpunk Neon',
-  'Retro Sunglasses',
   'Moody Mountain',
-  'Studio Product',
-  'Golden Hour',
-  'Minimalist Texture',
-  'Dark Botanical',
-  'Sunset Beach'
+  'Studio Portrait',
+  'Tokyo Street',
+  'Minimalist Product',
+  'Sunset Ocean'
 ];
 
 export const OnlineSearchModal: React.FC<OnlineSearchModalProps> = ({
@@ -212,53 +269,99 @@ export const OnlineSearchModal: React.FC<OnlineSearchModalProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [pastedUrl, setPastedUrl] = useState('');
   const [addedId, setAddedId] = useState<string | null>(null);
-  const [isExpanded, setIsExpanded] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (open) {
       setSource(initialSource);
       setResults(CURATED_INSPIRATIONS[initialSource] || CURATED_INSPIRATIONS.pinterest);
-      setTimeout(() => inputRef.current?.focus(), 150);
+      setTimeout(() => inputRef.current?.focus(), 100);
     }
   }, [open, initialSource]);
 
-  const searchOpenverse = useCallback(async (searchQuery: string, currentSource: OnlineSource) => {
+  const fetchLiveImages = useCallback(async (searchQuery: string, currentSource: OnlineSource) => {
     if (!searchQuery.trim()) {
       setResults(CURATED_INSPIRATIONS[currentSource] || CURATED_INSPIRATIONS.pinterest);
       return;
     }
     setIsLoading(true);
+    const trimmed = searchQuery.trim();
+
     try {
-      const url = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(searchQuery)}&page_size=20`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('Search failed');
-      const data = await res.json();
-      const list: ImageResult[] = (data.results || []).map((r: { id: string; title: string; url: string; creator?: string; foreign_landing_url?: string }) => ({
-        id: r.id,
-        title: r.title || searchQuery,
-        thumbnail: r.url,
-        full: r.url,
-        author: r.creator || 'Community Creator',
-        source: currentSource,
-        sourceUrl: r.foreign_landing_url || ''
-      }));
-      setResults(list.length > 0 ? list : CURATED_INSPIRATIONS[currentSource]);
+      // 1. Try Openverse search
+      const openverseUrl = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(trimmed)}&page_size=24`;
+      const res = await fetch(openverseUrl);
+      if (res.ok) {
+        const data = await res.json();
+        const list: ImageResult[] = (data.results || []).map((r: { id: string; title: string; url: string; creator?: string; foreign_landing_url?: string }) => ({
+          id: `ov-${r.id}`,
+          title: r.title || trimmed,
+          thumbnail: r.url,
+          full: r.url,
+          author: r.creator || 'Community Creator',
+          source: currentSource,
+          sourceUrl: r.foreign_landing_url || ''
+        }));
+        if (list.length >= 3) {
+          setResults(list);
+          setIsLoading(false);
+          return;
+        }
+      }
     } catch {
-      // Fallback filter on curated list
-      const fallback = CURATED_INSPIRATIONS[currentSource].filter((i) =>
-        i.title.toLowerCase().includes(searchQuery.toLowerCase())
-      );
-      setResults(fallback.length > 0 ? fallback : CURATED_INSPIRATIONS[currentSource]);
-    } finally {
-      setIsLoading(false);
+      // Openverse failed or CORS restricted, proceed to Wikimedia
     }
+
+    try {
+      // 2. Multi-tier fallback: Wikimedia Commons high-res images
+      const wikiUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(trimmed)}&gsrnamespace=6&gsrlimit=20&prop=pageimages|imageinfo&iiprop=url&pithumbsize=600&format=json&origin=*`;
+      const wikiRes = await fetch(wikiUrl);
+      if (wikiRes.ok) {
+        const data = await wikiRes.json();
+        const pages = Object.values(data?.query?.pages || {}) as Array<{
+          pageid: number;
+          title: string;
+          thumbnail?: { source: string };
+          imageinfo?: Array<{ url: string }>;
+        }>;
+        const wikiList: ImageResult[] = pages
+          .map((p) => {
+            const thumb = p.thumbnail?.source || p.imageinfo?.[0]?.url;
+            const full = p.imageinfo?.[0]?.url || thumb;
+            return {
+              id: `wiki-${p.pageid}`,
+              title: p.title.replace(/^File:/i, '').replace(/\.[^.]+$/, '').replace(/_/g, ' '),
+              thumbnail: thumb || '',
+              full: full || '',
+              author: 'Wikimedia Commons',
+              source: currentSource,
+              sourceUrl: `https://commons.wikimedia.org/wiki/${encodeURIComponent(p.title)}`
+            };
+          })
+          .filter((i) => Boolean(i.thumbnail));
+
+        if (wikiList.length > 0) {
+          setResults(wikiList);
+          setIsLoading(false);
+          return;
+        }
+      }
+    } catch {
+      // proceed to curated fallback
+    }
+
+    // 3. Fallback: filter curated or return default
+    const fallback = (CURATED_INSPIRATIONS[currentSource] || CURATED_INSPIRATIONS.pinterest).filter((i) =>
+      i.title.toLowerCase().includes(trimmed.toLowerCase())
+    );
+    setResults(fallback.length > 0 ? fallback : (CURATED_INSPIRATIONS[currentSource] || CURATED_INSPIRATIONS.pinterest));
+    setIsLoading(false);
   }, []);
 
   const handleSourceChange = (s: OnlineSource) => {
     setSource(s);
     if (query.trim()) {
-      searchOpenverse(query, s);
+      fetchLiveImages(query, s);
     } else {
       setResults(CURATED_INSPIRATIONS[s] || CURATED_INSPIRATIONS.pinterest);
     }
@@ -266,7 +369,7 @@ export const OnlineSearchModal: React.FC<OnlineSearchModalProps> = ({
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    searchOpenverse(query, source);
+    fetchLiveImages(query, source);
   };
 
   const handleAdd = (img: ImageResult, asBase = false) => {
@@ -282,264 +385,268 @@ export const OnlineSearchModal: React.FC<OnlineSearchModalProps> = ({
     setPastedUrl('');
   };
 
-  const getSourceWebUrl = () => {
-    const q = encodeURIComponent(query || 'inspiration');
-    if (source === 'pinterest') return `https://www.pinterest.com/search/pins/?q=${q}`;
-    if (source === 'google') return `https://www.google.com/search?tbm=isch&q=${q}`;
-    if (source === 'pexels') return `https://www.pexels.com/search/${q}/`;
-    return `https://pixabay.com/images/search/${q}/`;
-  };
-
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[65] flex items-end sm:items-center justify-end sm:justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4">
-      {/* Curved-edge Mobile/Desktop floating window matching Google Pics dark mode */}
-      <div
-        className={`w-full ${
-          isExpanded ? 'max-w-4xl h-[92dvh]' : 'max-w-xl h-[84dvh]'
-        } rounded-t-[32px] sm:rounded-[32px] bg-[#161719]/98 border border-white/12 shadow-[0_24px_64px_rgba(0,0,0,0.65)] flex flex-col overflow-hidden transition-all duration-200`}
-      >
-        {/* Header with Source Tabs & Controls */}
-        <div className="flex items-center justify-between gap-2 px-4 py-3.5 border-b border-white/[0.08] bg-[#1a1b1e] shrink-0">
-          {/* Source Logos */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            {/* Pinterest */}
-            <button
-              type="button"
-              onClick={() => handleSourceChange('pinterest')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition ${
-                source === 'pinterest'
-                  ? 'bg-[#e60023] text-white shadow-md shadow-[#e60023]/30'
-                  : 'bg-white/[0.05] hover:bg-white/[0.1] text-white/75'
-              }`}
-            >
-              <span className="w-4 h-4 rounded-full bg-white text-[#e60023] font-black text-[10px] flex items-center justify-center leading-none">
-                P
-              </span>
-              <span>Pinterest</span>
-            </button>
-
-            {/* Google */}
-            <button
-              type="button"
-              onClick={() => handleSourceChange('google')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition ${
-                source === 'google'
-                  ? 'bg-white text-[#202124] shadow-md'
-                  : 'bg-white/[0.05] hover:bg-white/[0.1] text-white/75'
-              }`}
-            >
-              <span className="w-4 h-4 rounded-full bg-[#4285f4] text-white font-black text-[10px] flex items-center justify-center leading-none">
-                G
-              </span>
-              <span>Google</span>
-            </button>
-
-            {/* Pexels */}
-            <button
-              type="button"
-              onClick={() => handleSourceChange('pexels')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition ${
-                source === 'pexels'
-                  ? 'bg-[#05a081] text-white shadow-md shadow-[#05a081]/30'
-                  : 'bg-white/[0.05] hover:bg-white/[0.1] text-white/75'
-              }`}
-            >
-              <span className="w-4 h-4 rounded-md bg-white text-[#05a081] font-black text-[10px] flex items-center justify-center leading-none">
-                P
-              </span>
-              <span>Pexels</span>
-            </button>
-
-            {/* Pixabay */}
-            <button
-              type="button"
-              onClick={() => handleSourceChange('pixabay')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition ${
-                source === 'pixabay'
-                  ? 'bg-[#00ab6b] text-white shadow-md shadow-[#00ab6b]/30'
-                  : 'bg-white/[0.05] hover:bg-white/[0.1] text-white/75'
-              }`}
-            >
-              <span className="w-4 h-4 rounded-md bg-white text-[#00ab6b] font-black text-[9px] flex items-center justify-center leading-none">
-                Px
-              </span>
-              <span>Pixabay</span>
-            </button>
+    /* RIGHT-SIDE DOCKED / FLOATING CURVED TAB (Just like offline tools!) */
+    <aside
+      role="dialog"
+      aria-label="Online Inspiration Tab"
+      className="fixed right-3 top-16 bottom-20 z-40 flex flex-col w-[380px] sm:w-[440px] max-w-[calc(100vw-24px)] rounded-[28px] border border-white/10 bg-[#161719]/98 backdrop-blur-2xl shadow-2xl overflow-hidden transition-all duration-200 select-none animate-in slide-in-from-right-4"
+    >
+      {/* Top Header & Source Switcher Tabs */}
+      <div className="flex flex-col border-b border-white/10 bg-[#1a1b1d]/90 px-4 pt-3.5 pb-2.5 gap-2.5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="text-[13px] font-semibold text-white/90 tracking-tight">Online Inspiration</span>
+            <span className="text-[10px] font-medium text-white/40 uppercase tracking-wider">Tab</span>
           </div>
-
-          {/* Window Action controls */}
-          <div className="flex items-center gap-1 shrink-0">
-            <a
-              href={getSourceWebUrl()}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-tooltip={`Open in ${source}`}
-              aria-label={`Open in ${source}`}
-              className="p-1.5 rounded-full text-white/60 hover:text-white hover:bg-white/[0.08] transition"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
+          <div className="flex items-center gap-1.5">
+            {/* Launch Native Floating Curved Tab */}
             <button
               type="button"
-              onClick={() => setIsExpanded((v) => !v)}
-              className="hidden sm:inline-flex p-1.5 rounded-full text-white/60 hover:text-white hover:bg-white/[0.08] transition"
-              data-tooltip={isExpanded ? 'Compact view' : 'Expand view'}
-              aria-label="Toggle size"
+              onClick={() => openFloatingTab(source, query)}
+              title="Open full interactive website in a native curved floating window"
+              className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-white/85 text-[11px] font-medium transition cursor-pointer"
             >
-              {isExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+              <ExternalLink className="w-3 h-3 text-white/70" />
+              <span>Launch Tab</span>
             </button>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close online image browser"
-              className="p-1.5 rounded-full text-white/60 hover:text-white hover:bg-white/[0.08] transition"
+              className="w-7 h-7 rounded-full flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 transition cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        {/* Search Bar + Quick Suggestions */}
-        <div className="p-3.5 space-y-2 border-b border-white/[0.06] bg-[#18191b] shrink-0">
-          <form onSubmit={handleSearchSubmit} className="relative flex items-center">
-            <Search className="absolute left-3.5 w-4 h-4 text-white/40 pointer-events-none" />
-            <input
-              ref={inputRef}
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={`Search ${source === 'pinterest' ? 'Pinterest inspiration' : source === 'google' ? 'Google Images' : source}... (or drag photo onto canvas)`}
-              className="w-full pl-10 pr-20 py-2.5 rounded-2xl bg-black/40 border border-white/10 text-xs text-white placeholder-white/40 focus:outline-none focus:border-[#7baaf7] transition"
-            />
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="absolute right-1.5 px-3 py-1.5 rounded-xl bg-[#7baaf7] hover:bg-[#93baf9] text-[#0d1117] text-xs font-semibold transition flex items-center gap-1.5"
-            >
-              {isLoading ? <RefreshCw className="w-3 h-3 animate-spin" /> : <span>Search</span>}
-            </button>
-          </form>
+        {/* Brand Tabs with Official Logos */}
+        <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-black/40 border border-white/5">
+          {/* Pinterest */}
+          <button
+            type="button"
+            onClick={() => handleSourceChange('pinterest')}
+            className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl text-xs font-medium transition cursor-pointer ${
+              source === 'pinterest'
+                ? 'bg-[#E60023] text-white shadow-md'
+                : 'text-white/60 hover:text-white hover:bg-white/[0.06]'
+            }`}
+          >
+            <PinterestLogo className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Pinterest</span>
+          </button>
 
-          {/* Instant Inspiration Chips */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
-            <span className="text-[10px] text-white/45 flex items-center gap-1 shrink-0">
-              <Sparkles className="w-3 h-3 text-[#9dc0fa]" />
-              Inspo:
-            </span>
-            {SUGGESTIONS.map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => {
-                  setQuery(s);
-                  searchOpenverse(s, source);
-                }}
-                className="px-2.5 py-1 rounded-full bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.06] text-[11px] text-white/75 whitespace-nowrap transition"
-              >
-                {s}
-              </button>
-            ))}
-          </div>
+          {/* Google */}
+          <button
+            type="button"
+            onClick={() => handleSourceChange('google')}
+            className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl text-xs font-medium transition cursor-pointer ${
+              source === 'google'
+                ? 'bg-white text-[#1f1f1f] shadow-md font-semibold'
+                : 'text-white/60 hover:text-white hover:bg-white/[0.06]'
+            }`}
+          >
+            <GoogleLogo className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Google</span>
+          </button>
+
+          {/* Pexels */}
+          <button
+            type="button"
+            onClick={() => handleSourceChange('pexels')}
+            className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl text-xs font-medium transition cursor-pointer ${
+              source === 'pexels'
+                ? 'bg-[#05A081] text-white shadow-md'
+                : 'text-white/60 hover:text-white hover:bg-white/[0.06]'
+            }`}
+          >
+            <PexelsLogo className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Pexels</span>
+          </button>
+
+          {/* Pixabay */}
+          <button
+            type="button"
+            onClick={() => handleSourceChange('pixabay')}
+            className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl text-xs font-medium transition cursor-pointer ${
+              source === 'pixabay'
+                ? 'bg-[#02be64] text-white shadow-md font-semibold'
+                : 'text-white/60 hover:text-white hover:bg-white/[0.06]'
+            }`}
+          >
+            <PixabayLogo className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Pixabay</span>
+          </button>
         </div>
+      </div>
 
-        {/* Results Masonry Grid (with Drag & Drop + Add to Canvas) */}
-        <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
-          <div className="flex items-center justify-between text-[11px] text-white/55 px-1">
-            <span>
-              💡 <strong>Drag any photo</strong> directly onto the canvas, or click <strong>+ Attach</strong>
-            </span>
-            <span className="text-[10px]">{results.length} photos</span>
+      {/* Search Input Bar */}
+      <div className="px-4 pt-3 pb-2 border-b border-white/[0.06] bg-[#141517]">
+        <form onSubmit={handleSearchSubmit} className="relative flex items-center">
+          <Search className="w-4 h-4 text-white/40 absolute left-3 pointer-events-none" />
+          <input
+            ref={inputRef}
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={`Search ${source === 'pinterest' ? 'Pinterest pins' : source === 'google' ? 'Google Images' : source}...`}
+            className="w-full pl-9 pr-20 py-2 rounded-full bg-white/[0.06] border border-white/10 text-white placeholder-white/35 text-xs focus:outline-none focus:border-[#7baaf7] transition"
+          />
+          <button
+            type="submit"
+            disabled={isLoading}
+            className="absolute right-1 px-3 py-1 rounded-full bg-[#7baaf7] hover:bg-[#8ab4f8] text-[#0d1117] text-xs font-semibold transition disabled:opacity-50 cursor-pointer"
+          >
+            {isLoading ? <RotateCw className="w-3.5 h-3.5 animate-spin" /> : 'Search'}
+          </button>
+        </form>
+
+        {/* Quick Inspo Chips */}
+        <div className="flex items-center gap-1.5 overflow-x-auto py-2 no-scrollbar">
+          <Sparkles className="w-3 h-3 text-[#fdd663] shrink-0" />
+          {SUGGESTED_TAGS.map((tag) => (
+            <button
+              key={tag}
+              type="button"
+              onClick={() => {
+                setQuery(tag);
+                fetchLiveImages(tag, source);
+              }}
+              className="text-[11px] whitespace-nowrap px-2.5 py-0.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-white/70 hover:text-white transition cursor-pointer"
+            >
+              {tag}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Floating browser extension preview banner */}
+      <div className="flex items-center justify-between px-4 py-1.5 bg-[#1e2024]/80 border-b border-white/[0.06] text-[11px] text-white/65">
+        <span className="truncate">Drag any photo directly onto the canvas</span>
+        <button
+          type="button"
+          onClick={() => openFloatingTab(source, query)}
+          className="text-[#7baaf7] hover:underline flex items-center gap-1 shrink-0 ml-2 cursor-pointer font-medium"
+        >
+          <span>Open in mini window</span>
+          <ExternalLink className="w-2.5 h-2.5" />
+        </button>
+      </div>
+
+      {/* Image Results Scroll Grid */}
+      <div className="flex-1 overflow-y-auto p-3 overscroll-contain">
+        {isLoading ? (
+          <div className="flex flex-col items-center justify-center py-16 gap-3 text-white/40">
+            <RotateCw className="w-6 h-6 animate-spin text-[#7baaf7]" />
+            <span className="text-xs">Fetching real {source} inspirations...</span>
           </div>
+        ) : results.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-14 gap-2 text-white/40 text-center px-4">
+            <ImageIcon className="w-8 h-8 opacity-40" />
+            <p className="text-xs">No photos found for "{query}".</p>
+            <button
+              type="button"
+              onClick={() => openFloatingTab(source, query)}
+              className="mt-2 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs text-white transition flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>Search live {source} instead</span>
+              <ExternalLink className="w-3 h-3" />
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-2.5">
+            {results.map((img) => (
+              <div
+                key={img.id}
+                draggable={true}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData('text/plain', img.full);
+                  e.dataTransfer.setData('application/x-oie-image', img.full);
+                }}
+                className="group relative rounded-2xl overflow-hidden bg-black/40 border border-white/[0.08] hover:border-white/25 transition shadow-sm hover:shadow-xl aspect-square flex flex-col cursor-grab active:cursor-grabbing"
+              >
+                <img
+                  src={img.thumbnail}
+                  alt={img.title}
+                  loading="lazy"
+                  className="w-full h-full object-cover group-hover:scale-105 transition duration-300 pointer-events-none"
+                />
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            {results.map((img) => {
-              const wasAdded = addedId === img.id;
-              return (
-                <div
-                  key={img.id}
-                  draggable={true}
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData('application/x-oie-image', img.full);
-                    e.dataTransfer.setData('text/uri-list', img.full);
-                    e.dataTransfer.setData('text/plain', img.full);
-                  }}
-                  className="group relative rounded-2xl overflow-hidden bg-black/40 border border-white/10 hover:border-[#7baaf7]/60 transition shadow-md cursor-grab active:cursor-grabbing flex flex-col justify-between"
-                >
-                  <img
-                    src={img.thumbnail}
-                    alt={img.title}
-                    loading="lazy"
-                    className="w-full aspect-[4/5] object-cover group-hover:scale-[1.02] transition duration-200"
-                  />
+                {/* Hover Action Overlay */}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity p-2 flex flex-col justify-between">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-medium text-white/80 line-clamp-1 max-w-[70%]">
+                      {img.title}
+                    </span>
+                    {img.sourceUrl && (
+                      <a
+                        href={img.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="View pin/source"
+                        className="w-6 h-6 rounded-full bg-black/60 hover:bg-black text-white flex items-center justify-center backdrop-blur-sm transition"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
 
-                  {/* Gradient Overlay & Actions */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition p-2.5 flex flex-col justify-between pointer-events-none group-hover:pointer-events-auto">
-                    <div className="flex justify-end">
-                      {img.sourceUrl && (
-                        <a
-                          href={img.sourceUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          data-tooltip="View source"
-                          className="p-1.5 rounded-full bg-black/60 text-white/80 hover:text-white"
-                        >
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleAdd(img, false)}
+                      className="flex-1 py-1.5 px-2 rounded-xl bg-[#7baaf7] hover:bg-[#8ab4f8] text-[#0d1117] text-[11px] font-bold flex items-center justify-center gap-1 shadow transition cursor-pointer"
+                    >
+                      {addedId === img.id ? (
+                        <>
+                          <Check className="w-3 h-3" /> Attached
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="w-3 h-3" /> Attach
+                        </>
                       )}
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <div className="text-[11px] font-medium text-white line-clamp-1 leading-snug">{img.title}</div>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => handleAdd(img, false)}
-                          className="flex-1 flex items-center justify-center gap-1 py-1 px-2 rounded-xl bg-[#7baaf7] hover:bg-[#93baf9] text-[#0d1117] text-[11px] font-semibold transition shadow-sm"
-                        >
-                          {wasAdded ? <Check className="w-3 h-3 text-emerald-900" /> : <Plus className="w-3 h-3" />}
-                          <span>{wasAdded ? 'Added' : 'Attach'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleAdd(img, true)}
-                          data-tooltip="Set as canvas background"
-                          className="p-1 rounded-xl bg-white/[0.15] hover:bg-white/[0.25] text-white text-[10px] font-medium"
-                        >
-                          <ImageIcon className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleAdd(img, true)}
+                      title="Set as Canvas Background Image"
+                      className="py-1.5 px-2 rounded-xl bg-black/75 hover:bg-black text-white text-[10px] font-medium border border-white/20 transition cursor-pointer"
+                    >
+                      Base
+                    </button>
                   </div>
                 </div>
-              );
-            })}
+              </div>
+            ))}
           </div>
+        )}
+      </div>
 
-          {/* Quick Direct Link / Pin URL input at bottom */}
-          <form
-            onSubmit={handlePasteSubmit}
-            className="mt-3 p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06] flex items-center gap-2"
-          >
-            <Link2 className="w-4 h-4 text-white/40 shrink-0" />
+      {/* Bottom Link Paste / Direct Web Input */}
+      <div className="p-3 border-t border-white/[0.08] bg-[#141517]">
+        <form onSubmit={handlePasteSubmit} className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <Link2 className="w-3.5 h-3.5 text-white/35 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="url"
               value={pastedUrl}
               onChange={(e) => setPastedUrl(e.target.value)}
-              placeholder="Or paste any direct photo / Pinterest image link here..."
-              className="flex-1 bg-transparent text-xs text-white placeholder-white/40 focus:outline-none"
+              placeholder="Paste direct photo or pin image URL..."
+              className="w-full pl-8 pr-2.5 py-1.5 rounded-xl bg-white/[0.05] border border-white/10 text-white placeholder-white/30 text-xs focus:outline-none focus:border-[#7baaf7]"
             />
-            <button
-              type="submit"
-              disabled={!pastedUrl.trim()}
-              className="px-3 py-1.5 rounded-xl bg-white/[0.1] hover:bg-white/[0.18] text-xs font-medium text-white disabled:opacity-40 transition"
-            >
-              Add
-            </button>
-          </form>
-        </div>
+          </div>
+          <button
+            type="submit"
+            disabled={!pastedUrl.trim()}
+            className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-medium disabled:opacity-40 transition cursor-pointer"
+          >
+            Add
+          </button>
+        </form>
       </div>
-    </div>
+    </aside>
   );
 };

@@ -19,6 +19,7 @@ import {
   Edit3
 } from 'lucide-react';
 import type { ToolMode } from '../types';
+import { PinterestLogo, GoogleLogo, PexelsLogo, PixabayLogo } from './OnlineSearchModal';
 
 interface TopBarProps {
   projectName: string;
@@ -304,46 +305,46 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         {/* Online Photos & Inspiration: Pinterest, Google, Pexels, Pixabay */}
         {onOpenOnlineSearch && (
-          <div className="hidden xl:flex items-center gap-1 px-1.5 py-1 rounded-full bg-[#1e1f20]/90 border border-white/10 shrink-0">
+          <div className="hidden xl:flex items-center gap-1.5 px-2 py-1 rounded-full bg-[#1e1f20]/90 border border-white/10 shrink-0 shadow-sm">
             {/* Pinterest */}
             <button
               type="button"
               onClick={() => onOpenOnlineSearch('pinterest')}
-              data-tooltip="Pinterest Inspiration"
+              data-tooltip="Pinterest Inspiration Tab"
               aria-label="Pinterest"
-              className="w-6 h-6 rounded-full bg-[#e60023] hover:brightness-110 text-white font-black text-[11px] flex items-center justify-center transition shadow-sm hover:scale-105 active:scale-95 cursor-pointer"
+              className="w-6 h-6 rounded-full flex items-center justify-center transition shadow-sm hover:scale-110 active:scale-95 cursor-pointer overflow-hidden hover:brightness-110"
             >
-              P
+              <PinterestLogo className="w-5 h-5" />
             </button>
             {/* Google */}
             <button
               type="button"
               onClick={() => onOpenOnlineSearch('google')}
-              data-tooltip="Google Images Search"
+              data-tooltip="Google Images Tab"
               aria-label="Google Images"
-              className="w-6 h-6 rounded-full bg-white hover:brightness-95 text-[#4285f4] font-black text-[11px] flex items-center justify-center transition shadow-sm hover:scale-105 active:scale-95 cursor-pointer"
+              className="w-6 h-6 rounded-full bg-white/95 flex items-center justify-center transition shadow-sm hover:scale-110 active:scale-95 cursor-pointer p-0.5 hover:brightness-105"
             >
-              G
+              <GoogleLogo className="w-4 h-4" />
             </button>
             {/* Pexels */}
             <button
               type="button"
               onClick={() => onOpenOnlineSearch('pexels')}
-              data-tooltip="Pexels Free Stock Photos"
+              data-tooltip="Pexels Stock Photos Tab"
               aria-label="Pexels"
-              className="w-6 h-6 rounded-full bg-[#05a081] hover:brightness-110 text-white font-black text-[11px] flex items-center justify-center transition shadow-sm hover:scale-105 active:scale-95 cursor-pointer"
+              className="w-6 h-6 rounded-full flex items-center justify-center transition shadow-sm hover:scale-110 active:scale-95 cursor-pointer overflow-hidden hover:brightness-110"
             >
-              P
+              <PexelsLogo className="w-5 h-5" />
             </button>
             {/* Pixabay */}
             <button
               type="button"
               onClick={() => onOpenOnlineSearch('pixabay')}
-              data-tooltip="Pixabay Stock Assets"
+              data-tooltip="Pixabay Assets Tab"
               aria-label="Pixabay"
-              className="w-6 h-6 rounded-full bg-[#00ab6b] hover:brightness-110 text-white font-bold text-[10px] flex items-center justify-center transition shadow-sm hover:scale-105 active:scale-95 cursor-pointer"
+              className="w-6 h-6 rounded-full flex items-center justify-center transition shadow-sm hover:scale-110 active:scale-95 cursor-pointer overflow-hidden hover:brightness-110"
             >
-              Px
+              <PixabayLogo className="w-5 h-5" />
             </button>
           </div>
         )}
@@ -528,12 +529,12 @@ export const TopBar: React.FC<TopBarProps> = ({
                       setMobileMenuOpen(false);
                       onOpenOnlineSearch('pinterest');
                     }}
-                    className="flex flex-col items-center gap-1 p-1.5 rounded-xl hover:bg-white/[0.08]"
+                    className="flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-white/[0.08] transition"
                   >
-                    <span className="w-6 h-6 rounded-full bg-[#e60023] text-white font-bold text-xs flex items-center justify-center">
-                      P
+                    <span className="w-7 h-7 rounded-full flex items-center justify-center">
+                      <PinterestLogo className="w-6 h-6" />
                     </span>
-                    <span className="text-[10px] text-white/75">Pinterest</span>
+                    <span className="text-[10px] text-white/75 font-medium">Pinterest</span>
                   </button>
                   <button
                     type="button"
@@ -541,12 +542,12 @@ export const TopBar: React.FC<TopBarProps> = ({
                       setMobileMenuOpen(false);
                       onOpenOnlineSearch('google');
                     }}
-                    className="flex flex-col items-center gap-1 p-1.5 rounded-xl hover:bg-white/[0.08]"
+                    className="flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-white/[0.08] transition"
                   >
-                    <span className="w-6 h-6 rounded-full bg-white text-[#4285f4] font-bold text-xs flex items-center justify-center">
-                      G
+                    <span className="w-7 h-7 rounded-full bg-white flex items-center justify-center p-1">
+                      <GoogleLogo className="w-5 h-5" />
                     </span>
-                    <span className="text-[10px] text-white/75">Google</span>
+                    <span className="text-[10px] text-white/75 font-medium">Google</span>
                   </button>
                   <button
                     type="button"
@@ -554,12 +555,12 @@ export const TopBar: React.FC<TopBarProps> = ({
                       setMobileMenuOpen(false);
                       onOpenOnlineSearch('pexels');
                     }}
-                    className="flex flex-col items-center gap-1 p-1.5 rounded-xl hover:bg-white/[0.08]"
+                    className="flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-white/[0.08] transition"
                   >
-                    <span className="w-6 h-6 rounded-md bg-[#05a081] text-white font-bold text-xs flex items-center justify-center">
-                      P
+                    <span className="w-7 h-7 rounded-full flex items-center justify-center">
+                      <PexelsLogo className="w-6 h-6" />
                     </span>
-                    <span className="text-[10px] text-white/75">Pexels</span>
+                    <span className="text-[10px] text-white/75 font-medium">Pexels</span>
                   </button>
                   <button
                     type="button"
@@ -567,12 +568,12 @@ export const TopBar: React.FC<TopBarProps> = ({
                       setMobileMenuOpen(false);
                       onOpenOnlineSearch('pixabay');
                     }}
-                    className="flex flex-col items-center gap-1 p-1.5 rounded-xl hover:bg-white/[0.08]"
+                    className="flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-white/[0.08] transition"
                   >
-                    <span className="w-6 h-6 rounded-md bg-[#00ab6b] text-white font-bold text-[10px] flex items-center justify-center">
-                      Px
+                    <span className="w-7 h-7 rounded-full flex items-center justify-center">
+                      <PixabayLogo className="w-6 h-6" />
                     </span>
-                    <span className="text-[10px] text-white/75">Pixabay</span>
+                    <span className="text-[10px] text-white/75 font-medium">Pixabay</span>
                   </button>
                 </div>
               </>
