@@ -67,20 +67,33 @@ const plist = `<?xml version="1.0" encoding="UTF-8"?>
 await writeFile(join(macAppDir, 'Info.plist'), plist, 'utf8');
 
 const appScript = `#!/usr/bin/env bash
-set -e
 DIR="$( cd "$( dirname "\${BASH_SOURCE[0]}" )" && pwd )"
 RESOURCES_DIR="$(dirname "$DIR")/Resources"
 cd "$RESOURCES_DIR"
 
-export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.nvm/versions/node/$(ls $HOME/.nvm/versions/node 2>/dev/null | tail -n 1)/bin:$PATH"
+export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.nvm/versions/node/$(ls "$HOME/.nvm/versions/node" 2>/dev/null | tail -n 1)/bin:$HOME/.volta/bin:$HOME/.fnm/aliases/default/bin:$PATH"
+
+# If Studio server is already running on 4319, open immediately and exit cleanly
+if curl -sf http://127.0.0.1:4319/api/health >/dev/null 2>&1; then
+  open "http://127.0.0.1:4319"
+  exit 0
+fi
 
 if command -v node >/dev/null 2>&1; then
-  node bin/openimageeditor.mjs open .
+  nohup node bin/openimageeditor.mjs open "$HOME" --no-browser >/tmp/openimageeditor.log 2>&1 &
+  for _ in $(seq 1 30); do
+    if curl -sf http://127.0.0.1:4319/api/health >/dev/null 2>&1; then
+      break
+    fi
+    sleep 0.1
+  done
+  open "http://127.0.0.1:4319"
 elif [ -f "dist/index.html" ]; then
   open "dist/index.html"
 else
   open "https://openimageeditor.onkars.workers.dev/studio/"
 fi
+exit 0
 `;
 await writeFile(join(macAppDir, 'MacOS', 'OpenImageEditor'), appScript, 'utf8');
 await execFileAsync('chmod', ['+x', join(macAppDir, 'MacOS', 'OpenImageEditor')]);
