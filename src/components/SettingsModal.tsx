@@ -1,24 +1,29 @@
 import React, { useState, useEffect } from 'react';
 import {
   CheckCircle2,
+  Copy,
   ExternalLink,
   HelpCircle,
   KeyRound,
+  Terminal,
   X
 } from 'lucide-react';
-import type { CustomApiFormat, ProvidersState } from '../types';
+import type { AgentBridgeInfo, AgentInfo, CustomApiFormat, ProvidersState } from '../types';
 import {
   activateProvider,
+  fetchAgentBridgeInfo,
   saveProvider,
   testProvider
 } from '../utils/studioClient';
 
 interface SettingsModalProps {
   open: boolean;
+  initialTab?: 'providers' | 'agents';
   onClose: () => void;
   serverAvailable: boolean;
   providersState: ProvidersState | null;
   onProvidersUpdated: (next: ProvidersState) => void;
+  onSelectAgent?: (agentId: string) => void;
 }
 
 const InfoTip: React.FC<{ text: string; pos?: 'top' | 'bottom' }> = ({ text, pos = 'top' }) => (
@@ -33,6 +38,37 @@ const InfoTip: React.FC<{ text: string; pos?: 'top' | 'bottom' }> = ({ text, pos
   </span>
 );
 
+export const DEFAULT_AGENTS: AgentInfo[] = [
+  {
+    id: 'claude-code',
+    name: 'Claude Code',
+    docsUrl: 'https://docs.anthropic.com/en/docs/claude-code/overview',
+    command: 'npx -y github:Opbagya/OpenImageEditor open && claude',
+    prompt: 'Read .openimageeditor/SKILL.md and edit the active image in OpenImageEditor.'
+  },
+  {
+    id: 'opencode',
+    name: 'OpenCode',
+    docsUrl: 'https://opencode.ai/docs',
+    command: 'npx -y github:Opbagya/OpenImageEditor open && opencode',
+    prompt: 'Read .openimageeditor/SKILL.md and update the open canvas with your edits.'
+  },
+  {
+    id: 'codex',
+    name: 'OpenAI Codex CLI',
+    docsUrl: 'https://github.com/openai/codex',
+    command: 'npx -y github:Opbagya/OpenImageEditor open && codex',
+    prompt: 'Follow .openimageeditor/SKILL.md to inspect circled areas and edit the image.'
+  },
+  {
+    id: 'antigravity',
+    name: 'Antigravity',
+    docsUrl: 'https://antigravity.google',
+    command: 'npx -y github:Opbagya/OpenImageEditor open .',
+    prompt: 'Read .openimageeditor/SKILL.md and inspect the current canvas image in .openimageeditor/exports/ before editing.'
+  }
+];
+
 const FORMAT_DEFAULT_ADDR: Record<CustomApiFormat, string> = {
   'openai-responses': 'https://api.openai.com/v1',
   'openai-images': 'https://api.openai.com/v1',
@@ -43,15 +79,20 @@ const FORMAT_DEFAULT_ADDR: Record<CustomApiFormat, string> = {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   open,
+  initialTab = 'providers',
   onClose,
   serverAvailable,
   providersState,
-  onProvidersUpdated
+  onProvidersUpdated,
+  onSelectAgent
 }) => {
+  const [tab, setTab] = useState<'providers' | 'agents'>(initialTab);
   const [draftKeys, setDraftKeys] = useState<Record<string, string>>({});
   const [draftModels, setDraftModels] = useState<Record<string, string>>({});
   const [testingId, setTestingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ id: string; msg: string } | null>(null);
+  const [agentInfo, setAgentInfo] = useState<AgentBridgeInfo | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // "Your own key" form state matching OpenFilm
   const [customExpanded, setCustomExpanded] = useState(false);
@@ -62,6 +103,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [customApiKey, setCustomApiKey] = useState('');
 
   useEffect(() => {
+    if (open) setTab(initialTab);
+  }, [open, initialTab]);
+
+  useEffect(() => {
+    if (!open || !serverAvailable) return;
+    fetchAgentBridgeInfo(true).then(setAgentInfo).catch(() => {});
+  }, [open, serverAvailable]);
+
+  useEffect(() => {
     if (!open || !providersState?.customKey) return;
     setCustomName(providersState.customKey.name || '');
     setCustomFormat(providersState.customKey.format || 'openai-responses');
@@ -70,6 +120,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   }, [open, providersState?.customKey]);
 
   if (!open || !providersState) return null;
+
+  const copyText = async (id: string, text: string) => {
+    await navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 1600);
+  };
 
   const commitDraftsIfAny = async (providerId: string, setActive?: boolean) => {
     const hasKey = draftKeys[providerId]?.trim();
@@ -179,7 +235,45 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   };
 
+  const handleClearCustom = async () => {
+    setFeedback(null);
+    try {
+      const next = await saveProvider(serverAvailable, {
+        providerId: 'custom',
+        apiKey: '',
+        setActive: false,
+        customConfig: {
+          enabled: false,
+          name: '',
+          format: 'openai-responses',
+          address: 'https://api.openai.com/v1',
+          model: ''
+        }
+      });
+      onProvidersUpdated(next);
+      setCustomName('');
+      setCustomFormat('openai-responses');
+      setCustomAddress('https://api.openai.com/v1');
+      setCustomModel('');
+      setCustomApiKey('');
+      setCustomExpanded(false);
+      setFeedback({ id: 'custom', msg: 'Cleared custom key details.' });
+    } catch (e) {
+      setFeedback({ id: 'custom', msg: (e as Error).message });
+    }
+  };
+
+  const handleCancelCustom = () => {
+    setCustomName(ck.name || '');
+    setCustomFormat(ck.format || 'openai-responses');
+    setCustomAddress(ck.address || 'https://api.openai.com/v1');
+    setCustomModel(ck.model || '');
+    setCustomApiKey('');
+    setCustomExpanded(false);
+  };
+
   const ck = providersState.customKey;
+  const agentsList = agentInfo?.agents?.length ? agentInfo.agents : DEFAULT_AGENTS;
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-black/75 backdrop-blur-sm p-0 md:p-4">
@@ -187,7 +281,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.08] shrink-0">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-[#e3e3e3]">AI Keys &amp; Models</h2>
+            <h2 className="text-base font-semibold text-[#e3e3e3]">API Keys &amp; Models</h2>
             <p className="text-xs text-white/55 truncate">Your keys stay on your own device, and each goes only to its service.</p>
           </div>
           <button type="button" onClick={handleClose} aria-label="Close settings" className="p-2 rounded-full hover:bg-white/10 text-white/75">
@@ -195,8 +289,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
         </div>
 
+        {/* Tabs */}
+        <div className="flex items-center gap-1.5 px-5 py-2.5 border-b border-white/[0.06] shrink-0">
+          <button
+            type="button"
+            onClick={() => setTab('providers')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition ${
+              tab === 'providers'
+                ? 'bg-[#7baaf7]/20 text-[#9dc0fa] border border-[#7baaf7]/35'
+                : 'text-white/65 hover:text-white hover:bg-white/[0.06] border border-transparent'
+            }`}
+          >
+            <KeyRound className="w-3.5 h-3.5" />
+            <span>API Keys</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('agents')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition ${
+              tab === 'agents'
+                ? 'bg-[#7baaf7]/20 text-[#9dc0fa] border border-[#7baaf7]/35'
+                : 'text-white/65 hover:text-white hover:bg-white/[0.06] border border-transparent'
+            }`}
+          >
+            <Terminal className="w-3.5 h-3.5" />
+            <span>Coding Agents</span>
+          </button>
+        </div>
+
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-4 md:p-5 space-y-3 pb-safe">
+          {tab === 'providers' && (
+            <>
           {/* Standard Providers: Google Gemini, OpenAI, Anthropic Claude */}
               {providersState.providers.map((p) => {
                 const isActive = providersState.activeProvider === p.id;
@@ -469,9 +593,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       )}
 
                       <div className="flex items-center gap-2 ml-auto">
+                        {(ck.configured || customName || customModel || customApiKey) && (
+                          <button
+                            type="button"
+                            onClick={handleClearCustom}
+                            className="px-3 py-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-xs text-red-300 transition"
+                          >
+                            Clear
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => setCustomExpanded(false)}
+                          onClick={handleCancelCustom}
                           className="px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-xs text-white/85"
                         >
                           Cancel
@@ -497,6 +630,97 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <p className="text-[11px] text-white/45 leading-relaxed px-1 pt-1">
                 Your keys stay on this device, and each goes only to its service.
               </p>
+            </>
+          )}
+
+          {tab === 'agents' && (() => {
+            const installedAgents = agentsList.filter((a) => a.installed);
+            const primaryCmd = agentInfo?.projectDir
+              ? `npx -y github:Opbagya/OpenImageEditor open "${agentInfo.projectDir}"`
+              : 'npx -y github:Opbagya/OpenImageEditor open .';
+
+            return (
+              <div className="space-y-3">
+                <div className="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-3.5 text-xs text-white/75 leading-relaxed space-y-1.5">
+                  <div className="flex items-center gap-1.5 font-semibold text-white">
+                    <span>Why use a Coding Agent?</span>
+                    <InfoTip
+                      pos="bottom"
+                      text="Instead of paying per image with an API key, let a coding tool already on your computer edit your canvas with code, SVGs, or its own subscription."
+                    />
+                  </div>
+                  <p>
+                    Use your existing coding subscription (<strong>Antigravity, Claude Code, OpenCode, or Codex CLI</strong>) instead of paying extra for image API keys — great for crisp SVG overlays, exact resizing, or editing images right alongside your code.
+                  </p>
+                </div>
+
+                <div className="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-semibold text-white">Launch Local Studio for Coding Agents</div>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                        {agentsList.map((ag) => (
+                          <span
+                            key={ag.id}
+                            className={`inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border ${
+                              ag.installed
+                                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                                : 'bg-white/[0.04] border-white/[0.08] text-white/65'
+                            }`}
+                          >
+                            {ag.installed && <CheckCircle2 className="w-3 h-3" />}
+                            {ag.name}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    {serverAvailable && installedAgents.length > 0 && onSelectAgent && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectAgent(installedAgents[0].id);
+                          onClose();
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-[#7baaf7] hover:bg-[#93baf9] text-[#0d1117] text-xs font-semibold shrink-0"
+                      >
+                        Use {installedAgents[0].name} in Editor
+                      </button>
+                    )}
+                  </div>
+
+                  {serverAvailable && installedAgents.length > 0 ? (
+                    <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3 py-2 text-xs text-emerald-200/90 leading-relaxed">
+                      Ready! Detected <strong>{installedAgents.map((a) => a.name).join(', ')}</strong> on your device. Pick it from the Prompt Bar dropdown below to edit right here without opening Terminal.
+                    </div>
+                  ) : (
+                    <>
+                      <p className="text-xs text-white/70 leading-relaxed">
+                        Coding agents run locally on your machine, so they&apos;re available when you launch <strong>Local Studio</strong> (via the Desktop App, or by running this command once in Terminal):
+                      </p>
+                      <div className="bg-black/45 rounded-xl p-2.5 text-[11px] font-mono text-white/80 break-all">
+                        {primaryCmd}
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => copyText('universal-cmd', primaryCmd)}
+                          className="flex-1 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#7baaf7]/15 hover:bg-[#7baaf7]/25 border border-[#7baaf7]/25 text-xs text-[#9dc0fa] transition"
+                        >
+                          <span className="truncate font-medium">
+                            {copiedId === 'universal-cmd' ? 'Copied command!' : 'Copy Command · Launch Local Studio'}
+                          </span>
+                          <Copy className="w-3.5 h-3.5 shrink-0 text-[#9dc0fa]/75" />
+                        </button>
+                        <InfoTip text="Starts Local Studio at http://127.0.0.1:4319 on your computer so you can use Antigravity, Claude Code, Codex, or OpenCode directly." />
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </div>
     </div>

@@ -10,7 +10,7 @@ import {
   Eye,
   Layers
 } from 'lucide-react';
-import type { AttachmentItem, CustomKeyConfig, EditRegion, ProviderInfo, QueuedEdit, ToolMode } from '../types';
+import type { AgentInfo, AttachmentItem, CustomKeyConfig, EditRegion, ProviderInfo, QueuedEdit, ToolMode } from '../types';
 
 interface PromptBarProps {
   prompt: string;
@@ -31,8 +31,11 @@ interface PromptBarProps {
   providers: ProviderInfo[];
   customKey?: CustomKeyConfig;
   activeProviderId: string;
+  serverAvailable?: boolean;
+  agents?: AgentInfo[];
   onSelectProvider: (id: string) => void;
-  onOpenSettings: () => void;
+  onSelectModel?: (providerId: string, model: string) => void;
+  onOpenSettings: (tab?: 'providers' | 'agents') => void;
   variants: string[];
   onPickVariant: (dataUrl: string) => void;
   hasBaseImage: boolean;
@@ -57,7 +60,10 @@ export const PromptBar: React.FC<PromptBarProps> = ({
   providers,
   customKey,
   activeProviderId,
+  serverAvailable = false,
+  agents = [],
   onSelectProvider,
+  onSelectModel,
   onOpenSettings,
   variants,
   onPickVariant,
@@ -79,9 +85,21 @@ export const PromptBar: React.FC<PromptBarProps> = ({
     return () => document.removeEventListener('mousedown', close);
   }, []);
 
+  const agentItems = agents.length
+    ? agents
+    : [
+        { id: 'claude-code', name: 'Claude Code', installed: false },
+        { id: 'opencode', name: 'OpenCode', installed: false },
+        { id: 'codex', name: 'OpenAI Codex CLI', installed: false },
+        { id: 'antigravity', name: 'Antigravity', installed: false }
+      ];
+  const activeAgent = activeProviderId.startsWith('agent:')
+    ? agentItems.find((a) => `agent:${a.id}` === activeProviderId)
+    : undefined;
   const activeProvider = providers.find((p) => p.id === activeProviderId) || providers[0];
-  const activeLabel =
-    activeProviderId === 'custom' && customKey
+  const activeLabel = activeAgent
+    ? activeAgent.name
+    : activeProviderId === 'custom' && customKey
       ? customKey.name || customKey.model || 'Your key'
       : activeProvider?.shortName || 'Gemini';
 
@@ -146,24 +164,57 @@ export const PromptBar: React.FC<PromptBarProps> = ({
       >
         {/* Popovers rendered at outer container level so overflow-x-auto never clips them */}
         {providerOpen && (
-          <div className="absolute left-3 sm:left-auto sm:right-14 bottom-full mb-2 w-64 rounded-2xl bg-[#242527] border border-white/15 shadow-xl p-1.5 z-50 max-h-[60dvh] overflow-y-auto">
+          <div className="absolute left-3 sm:left-auto sm:right-14 bottom-full mb-2 w-72 rounded-2xl bg-[#242527] border border-white/15 shadow-xl p-1.5 z-50 max-h-[65dvh] overflow-y-auto">
             <div className="px-2.5 py-1 text-[11px] font-medium text-white/50">AI models</div>
-            {providers.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => {
-                  onSelectProvider(p.id);
-                  setProviderOpen(false);
-                }}
-                className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs ${
-                  p.id === activeProviderId ? 'bg-[#7baaf7]/20 text-[#9dc0fa]' : 'text-white/80 hover:bg-white/[0.08]'
-                }`}
-              >
-                <span className="truncate">{p.shortName}</span>
-                <span className={`w-1.5 h-1.5 rounded-full ${p.configured ? 'bg-emerald-400' : 'bg-white/25'}`} />
-              </button>
-            ))}
+            {providers.map((p) => {
+              const isSelected = p.id === activeProviderId;
+              return (
+                <div key={p.id} className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectProvider(p.id);
+                      if (!p.models || p.models.length <= 1) setProviderOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs ${
+                      isSelected ? 'bg-[#7baaf7]/20 text-[#9dc0fa]' : 'text-white/80 hover:bg-white/[0.08]'
+                    }`}
+                  >
+                    <span className="truncate">{p.shortName}</span>
+                    <span className="flex items-center gap-1.5 shrink-0">
+                      {p.selectedModel && (
+                        <span className="text-[10px] text-white/45 truncate max-w-[125px]">{p.selectedModel}</span>
+                      )}
+                      <span className={`w-1.5 h-1.5 rounded-full ${p.configured ? 'bg-emerald-400' : 'bg-white/25'}`} />
+                    </span>
+                  </button>
+                  {isSelected && p.models && p.models.length > 1 && onSelectModel && (
+                    <div className="pl-3 pr-1 pb-1 flex flex-wrap gap-1">
+                      {p.models.map((m) => {
+                        const modelActive = p.selectedModel === m;
+                        return (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => {
+                              onSelectModel(p.id, m);
+                              setProviderOpen(false);
+                            }}
+                            className={`px-2 py-0.5 rounded-lg text-[10px] transition ${
+                              modelActive
+                                ? 'bg-[#7baaf7] text-[#0d1117] font-semibold'
+                                : 'bg-white/[0.06] text-white/70 hover:bg-white/[0.12] hover:text-white'
+                            }`}
+                          >
+                            {m}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
 
             {customKey?.enabled && customKey?.configured && (
               <button
@@ -183,15 +234,50 @@ export const PromptBar: React.FC<PromptBarProps> = ({
             )}
 
             <div className="my-1.5 border-t border-white/10" />
+            <div className="flex items-center justify-between px-2.5 py-1">
+              <span className="text-[11px] font-medium text-white/50">Coding agents</span>
+              {!serverAvailable && (
+                <span className="text-[10px] text-white/40">Local Studio</span>
+              )}
+            </div>
+            {agentItems.map((ag) => {
+              const isSelected = activeProviderId === `agent:${ag.id}`;
+              return (
+                <button
+                  key={ag.id}
+                  type="button"
+                  onClick={() => {
+                    setProviderOpen(false);
+                    if (!serverAvailable) {
+                      onOpenSettings('agents');
+                      return;
+                    }
+                    onSelectProvider(`agent:${ag.id}`);
+                  }}
+                  className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs ${
+                    isSelected ? 'bg-[#7baaf7]/20 text-[#9dc0fa]' : 'text-white/80 hover:bg-white/[0.08]'
+                  }`}
+                >
+                  <span>{ag.name}</span>
+                  {serverAvailable ? (
+                    <span className={`w-1.5 h-1.5 rounded-full ${ag.installed ? 'bg-emerald-400' : 'bg-white/25'}`} />
+                  ) : (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/[0.08] text-white/55">Local</span>
+                  )}
+                </button>
+              );
+            })}
+
+            <div className="my-1.5 border-t border-white/10" />
             <button
               type="button"
               onClick={() => {
                 setProviderOpen(false);
-                onOpenSettings();
+                onOpenSettings('providers');
               }}
               className="w-full text-left px-3 py-1.5 rounded-xl text-xs text-[#9dc0fa] hover:bg-white/[0.08]"
             >
-              Manage AI Keys...
+              Manage API Keys &amp; Agents...
             </button>
           </div>
         )}
@@ -354,14 +440,14 @@ export const PromptBar: React.FC<PromptBarProps> = ({
               </button>
             )}
 
-            {/* AI Model Switcher */}
+            {/* Agent / Provider Switcher */}
             <button
               type="button"
               onClick={() => {
                 setProviderOpen((v) => !v);
                 setMentionOpen(false);
               }}
-              data-tooltip="Switch AI model"
+              data-tooltip="Switch AI model or Coding Agent"
               aria-haspopup="menu"
               aria-expanded={providerOpen}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.05] hover:bg-white/[0.11] text-xs text-white/85 whitespace-nowrap shrink-0"

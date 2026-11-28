@@ -30,17 +30,9 @@
   var dlBtn = document.querySelector('[data-primary-dl]');
   var dlLabel = document.querySelector('[data-primary-dl-label]');
   if (dlBtn && dlLabel) {
-    var map = {
-      mac: { label: 'Open Mac App', href: './studio/?install=1' },
-      win: { label: 'Install Windows App', href: './studio/?install=1' },
-      ios: { label: 'Install on iOS', href: '#downloads' },
-      android: { label: 'Install on Android', href: '#downloads' }
-    };
-    var chosen = map[detectedOs] || map.mac;
-    dlLabel.textContent = chosen.label;
-    dlBtn.setAttribute('href', chosen.href);
-    if (chosen.href.endsWith('.zip')) dlBtn.setAttribute('download', '');
-    else dlBtn.removeAttribute('download');
+    dlLabel.textContent = 'Download';
+    dlBtn.setAttribute('href', '#downloads');
+    dlBtn.removeAttribute('download');
   }
 
   // Light / Dark theme toggle

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { TopBar } from './components/TopBar';
 import { CanvasStage, type CanvasInteractiveOverlay } from './components/CanvasStage';
 import { PromptBar } from './components/PromptBar';
-import { SettingsModal } from './components/SettingsModal';
+import { SettingsModal, DEFAULT_AGENTS } from './components/SettingsModal';
 import { WelcomeSetupModal } from './components/WelcomeSetupModal';
 import { OfflineToolsModal } from './components/OfflineToolsModal';
 import { ExportModal } from './components/ExportModal';
@@ -10,6 +10,7 @@ import { SidePanels } from './components/SidePanels';
 import { FastTooltip } from './components/FastTooltip';
 import type {
   Adjustments,
+  AgentInfo,
   AttachmentItem,
   CropRect,
   HistoryVersion,
@@ -24,11 +25,13 @@ import { flattenCompositeToDataUrl, generateMaskAndAnnotatedImages } from './uti
 import {
   activateProvider,
   checkLocalStudio,
+  fetchAgentBridgeInfo,
   fetchProvidersState,
   loadSavedProject,
   persistProject,
   runAiEdit,
-  saveLanPin
+  saveLanPin,
+  saveProvider
 } from './utils/studioClient';
 
 const DEFAULT_ADJUSTMENTS: Adjustments = {
@@ -88,10 +91,13 @@ export function App() {
   const [prompt, setPrompt] = useState('');
   const [isRunning, setIsRunning] = useState(false);
   const [variants, setVariants] = useState<string[]>([]);
+  const [agentsList, setAgentsList] = useState<AgentInfo[]>(DEFAULT_AGENTS);
+  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
 
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<'providers' | 'agents'>('providers');
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [canvasOverlay, setCanvasOverlay] = useState<CanvasInteractiveOverlay | null>(null);
@@ -142,6 +148,9 @@ export function App() {
       }
 
       if (studio.available && !studio.requiresPin) {
+        fetchAgentBridgeInfo(studio.available).then((info) => {
+          if (info?.agents) setAgentsList(info.agents);
+        }).catch(() => {});
         const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         ws = new WebSocket(`${proto}//${window.location.host}/ws`);
         ws.onmessage = async (ev) => {
@@ -431,7 +440,7 @@ export function App() {
       }
 
       const res = await runAiEdit(serverAvailable, {
-        providerId: providersState?.activeProvider || 'google',
+        providerId: selectedAgentId ? `agent:${selectedAgentId}` : providersState?.activeProvider || 'google',
         prompt: overridePrompt ?? prompt,
         baseImageDataUrl: project.baseImageDataUrl,
         maskDataUrl,
@@ -520,13 +529,18 @@ export function App() {
     );
   }
 
+  const activeAgentMeta = selectedAgentId
+    ? agentsList.find((a) => a.id === selectedAgentId) || DEFAULT_AGENTS.find((a) => a.id === selectedAgentId)
+    : undefined;
   const activeProviderMeta = providersState?.providers.find((p) => p.id === providersState.activeProvider);
-  const activeHeaderLabel =
-    providersState?.activeProvider === 'custom' && providersState?.customKey
+  const activeHeaderLabel = activeAgentMeta
+    ? activeAgentMeta.name
+    : providersState?.activeProvider === 'custom' && providersState?.customKey
       ? providersState.customKey.name || providersState.customKey.model || 'Your key'
       : activeProviderMeta?.shortName || 'Gemini';
-  const activeHeaderConnected =
-    providersState?.activeProvider === 'custom'
+  const activeHeaderConnected = activeAgentMeta
+    ? true
+    : providersState?.activeProvider === 'custom'
       ? Boolean(providersState?.customKey?.configured && providersState?.customKey?.enabled)
       : Boolean(activeProviderMeta?.configured);
   const previousVersion =
@@ -783,12 +797,30 @@ export function App() {
             isRunning={isRunning}
             providers={providersState?.providers || []}
             customKey={providersState?.customKey}
-            activeProviderId={providersState?.activeProvider || 'google'}
+            activeProviderId={selectedAgentId ? `agent:${selectedAgentId}` : providersState?.activeProvider || 'google'}
+            serverAvailable={serverAvailable}
+            agents={agentsList}
             onSelectProvider={async (id) => {
+              if (id.startsWith('agent:')) {
+                const agId = id.slice(6);
+                setSelectedAgentId(agId);
+                const ag = agentsList.find((a) => a.id === agId);
+                if (!serverAvailable) {
+                  showToast(`Selected ${ag?.name || agId}. Send an edit to copy its prompt for your CLI.`);
+                }
+                return;
+              }
+              setSelectedAgentId(null);
               const next = await activateProvider(serverAvailable, id);
               setProvidersState(next);
             }}
-            onOpenSettings={() => {
+            onSelectModel={async (providerId, model) => {
+              setSelectedAgentId(null);
+              const next = await saveProvider(serverAvailable, { providerId, model, setActive: true });
+              setProvidersState(next);
+            }}
+            onOpenSettings={(tab = 'providers') => {
+              setSettingsTab(tab);
               setSettingsOpen(true);
             }}
             variants={variants}
@@ -872,10 +904,12 @@ export function App() {
 
       <SettingsModal
         open={settingsOpen}
+        initialTab={settingsTab}
         onClose={() => setSettingsOpen(false)}
         serverAvailable={serverAvailable}
         providersState={providersState}
         onProvidersUpdated={setProvidersState}
+        onSelectAgent={(agId) => setSelectedAgentId(agId)}
       />
 
       <WelcomeSetupModal
