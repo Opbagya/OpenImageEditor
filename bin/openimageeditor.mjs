@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
 import { startStudioServer } from '../server/server.mjs';
-import { loadProjectState, saveProjectState, writeSnapshotPng } from '../server/project.mjs';
+import { loadProjectState, saveProjectState, writeSnapshotPng, installGlobalSkill } from '../server/project.mjs';
 import { runImageEditJob } from '../server/providers.mjs';
 
 const args = process.argv.slice(2);
@@ -66,6 +66,12 @@ Commands:
   openimageeditor edit --prompt "<instruction>" [--provider google|openai|anthropic|fal|openrouter|local]
       Run an AI edit through your sealed local BYOK vault without exposing keys
 `);
+    return;
+  }
+
+  if (cmd === 'install-skill') {
+    const p = await installGlobalSkill();
+    console.log(`Installed global OpenImageEditor skill at ${p}`);
     return;
   }
 

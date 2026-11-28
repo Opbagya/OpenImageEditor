@@ -171,7 +171,8 @@ export interface AgentInfo {
   id: string;
   name: string;
   docsUrl: string;
-  keyUrl: string;
+  keyUrl?: string;
+  installed?: boolean;
   command: string;
   prompt: string;
 }

@@ -3,7 +3,7 @@ import { randomInt } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { networkInterfaces, tmpdir } from 'node:os';
+import { networkInterfaces, homedir, tmpdir } from 'node:os';
 import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -28,6 +28,36 @@ import {
 
 const execFileAsync = promisify(execFile);
 const __dirname = dirname(fileURLToPath(import.meta.url));
+
+function agentEnv() {
+  const localBin = join(homedir(), '.local', 'bin');
+  const curPath = process.env.PATH || '';
+  return {
+    ...process.env,
+    PATH: curPath.includes(localBin) ? curPath : `${localBin}:${curPath}`
+  };
+}
+
+async function resolveAgentBin(binName) {
+  const candidates = [
+    join(homedir(), '.local', 'bin', binName),
+    `/opt/homebrew/bin/${binName}`,
+    `/usr/local/bin/${binName}`
+  ];
+  for (const c of candidates) {
+    if (existsSync(c)) return c;
+  }
+  try {
+    const { stdout } = await execFileAsync(process.platform === 'win32' ? 'where' : 'which', [binName], {
+      env: agentEnv(),
+      timeout: 3000
+    });
+    const first = stdout.trim().split(/\r?\n/)[0];
+    return first || null;
+  } catch {
+    return null;
+  }
+}
 const PKG_ROOT = resolve(__dirname, '..');
 const DIST_DIR = existsSync(join(PKG_ROOT, 'dist', 'index.html'))
   ? join(PKG_ROOT, 'dist')
@@ -216,6 +246,12 @@ export async function startStudioServer({ projectDir, port = 4319, lan = false }
 
       if (url.pathname === '/api/agent/info' && req.method === 'GET') {
         const skillPath = join(stateDirFor(activeProjectRoot), 'SKILL.md');
+        const [hasClaude, hasOpencode, hasCodex, hasAgy] = await Promise.all([
+          resolveAgentBin('claude'),
+          resolveAgentBin('opencode'),
+          resolveAgentBin('codex'),
+          resolveAgentBin('agy')
+        ]);
         return sendJson(res, 200, {
           projectDir: activeProjectRoot,
           skillPath,
@@ -227,7 +263,7 @@ export async function startStudioServer({ projectDir, port = 4319, lan = false }
               id: 'claude-code',
               name: 'Claude Code',
               docsUrl: 'https://docs.anthropic.com/en/docs/claude-code/overview',
-              keyUrl: 'https://console.anthropic.com/settings/keys',
+              installed: Boolean(hasClaude),
               command: `cd "${activeProjectRoot}" && claude`,
               prompt: `Read "${skillPath}" and inspect the current OpenImageEditor canvas via \`npx -y github:Opbagya/OpenImageEditor status\`. Keep API keys sealed in Studio.`
             },
@@ -235,7 +271,7 @@ export async function startStudioServer({ projectDir, port = 4319, lan = false }
               id: 'opencode',
               name: 'OpenCode',
               docsUrl: 'https://opencode.ai/docs',
-              keyUrl: 'https://opencode.ai/docs/providers',
+              installed: Boolean(hasOpencode),
               command: `cd "${activeProjectRoot}" && opencode`,
               prompt: `Follow "${skillPath}" to read the active canvas, circled mask, and @image attachments, then push updates back to OpenImageEditor.`
             },
@@ -243,7 +279,7 @@ export async function startStudioServer({ projectDir, port = 4319, lan = false }
               id: 'codex',
               name: 'OpenAI Codex CLI',
               docsUrl: 'https://github.com/openai/codex',
-              keyUrl: 'https://platform.openai.com/api-keys',
+              installed: Boolean(hasCodex),
               command: `cd "${activeProjectRoot}" && codex`,
               prompt: `Read "${skillPath}" and work on the active OpenImageEditor workspace.`
             },
@@ -251,12 +287,87 @@ export async function startStudioServer({ projectDir, port = 4319, lan = false }
               id: 'antigravity',
               name: 'Antigravity',
               docsUrl: 'https://antigravity.google',
-              keyUrl: 'https://aistudio.google.com/apikey',
+              installed: Boolean(hasAgy),
               command: `npx -y github:Opbagya/OpenImageEditor open "${activeProjectRoot}"`,
-              prompt: `Read "${skillPath}" and inspect .openimageeditor/exports/current-canvas.png before editing.`
+              prompt: `Read "${skillPath}" and inspect the current canvas image in .openimageeditor/exports/ before editing.`
             }
           ]
         });
+      }
+
+      if (url.pathname === '/api/agent/run' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const agentId = String(body.agentId || 'antigravity');
+        const binMap = {
+          antigravity: 'agy',
+          'claude-code': 'claude',
+          codex: 'codex',
+          opencode: 'opencode'
+        };
+        const binName = binMap[agentId] || 'agy';
+        const binPath = await resolveAgentBin(binName);
+        if (!binPath) {
+          return sendJson(res, 400, {
+            error: `${agentId} CLI ("${binName}") was not found on this computer. Install it first or pick another agent/key.`
+          });
+        }
+
+        const beforeState = await loadProjectState(activeProjectRoot);
+        const beforeUpdatedAt = beforeState.updatedAt || 0;
+        if (body.baseImageDataUrl) {
+          await writeSnapshotPng(activeProjectRoot, 'current-canvas', body.baseImageDataUrl);
+        }
+        if (body.maskDataUrl) {
+          await writeSnapshotPng(activeProjectRoot, 'mask', body.maskDataUrl);
+        }
+        if (body.annotatedDataUrl) {
+          await writeSnapshotPng(activeProjectRoot, 'annotated', body.annotatedDataUrl);
+        }
+
+        const portNum = server.address().port;
+        const userPrompt = String(body.prompt || '').trim();
+        const extraQueue = Array.isArray(body.queue) && body.queue.length > 0
+          ? `\nQueued targeted edits:\n${body.queue.map((q) => `- ${q.targetTag}: ${q.instruction}`).join('\n')}`
+          : '';
+        const fullInstruction = [
+          `Read .openimageeditor/SKILL.md and inspect the files in .openimageeditor/exports/ (current-canvas.* and annotated.png / mask.png if present).`,
+          `User request: ${userPrompt || 'Edit the active image according to the circled annotations.'}${extraQueue}`,
+          `When your edited image file is ready on disk, push it live to OpenImageEditor using:`,
+          `npx -y github:Opbagya/OpenImageEditor push-image <output-file> --label "Agent Edit" --server http://127.0.0.1:${portNum}`
+        ].join('\n\n');
+
+        let cliArgs;
+        if (binName === 'agy' || binName === 'claude') {
+          cliArgs = ['-p', '--dangerously-skip-permissions', fullInstruction];
+        } else if (binName === 'codex') {
+          cliArgs = ['exec', fullInstruction];
+        } else {
+          cliArgs = ['run', fullInstruction];
+        }
+
+        try {
+          const { stdout, stderr } = await execFileAsync(binPath, cliArgs, {
+            cwd: activeProjectRoot,
+            env: agentEnv(),
+            timeout: 180000,
+            maxBuffer: 10 * 1024 * 1024
+          });
+          const afterState = await loadProjectState(activeProjectRoot);
+          const pushedNewImage =
+            Boolean(afterState.baseImageDataUrl) &&
+            (afterState.updatedAt || 0) > beforeUpdatedAt &&
+            afterState.baseImageDataUrl !== beforeState.baseImageDataUrl;
+          return sendJson(res, 200, {
+            ok: true,
+            images: pushedNewImage ? [afterState.baseImageDataUrl] : [],
+            textReply: (stdout || stderr || 'Agent finished.').trim().slice(0, 600),
+            provider: agentId,
+            model: 'Coding Agent'
+          });
+        } catch (err) {
+          const msg = err?.stderr || err?.message || 'Coding agent failed to run';
+          return sendJson(res, 500, { error: String(msg).slice(0, 400) });
+        }
       }
 
       if (url.pathname === '/api/convert/heic' && req.method === 'POST') {

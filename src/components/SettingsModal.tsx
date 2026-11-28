@@ -42,7 +42,6 @@ const DEFAULT_AGENTS = [
     id: 'claude-code',
     name: 'Claude Code',
     docsUrl: 'https://docs.anthropic.com/en/docs/claude-code/overview',
-    keyUrl: 'https://console.anthropic.com/settings/keys',
     command: 'npx -y github:Opbagya/OpenImageEditor open && claude',
     prompt: 'Read .openimageeditor/SKILL.md and edit the active image in OpenImageEditor.'
   },
@@ -50,7 +49,6 @@ const DEFAULT_AGENTS = [
     id: 'opencode',
     name: 'OpenCode',
     docsUrl: 'https://opencode.ai/docs',
-    keyUrl: 'https://opencode.ai/docs/providers',
     command: 'npx -y github:Opbagya/OpenImageEditor open && opencode',
     prompt: 'Read .openimageeditor/SKILL.md and update the open canvas with your edits.'
   },
@@ -58,7 +56,6 @@ const DEFAULT_AGENTS = [
     id: 'codex',
     name: 'OpenAI Codex CLI',
     docsUrl: 'https://github.com/openai/codex',
-    keyUrl: 'https://platform.openai.com/api-keys',
     command: 'npx -y github:Opbagya/OpenImageEditor open && codex',
     prompt: 'Follow .openimageeditor/SKILL.md to inspect circled areas and edit the image.'
   },
@@ -66,9 +63,8 @@ const DEFAULT_AGENTS = [
     id: 'antigravity',
     name: 'Antigravity',
     docsUrl: 'https://antigravity.google',
-    keyUrl: 'https://aistudio.google.com/apikey',
     command: 'npx -y github:Opbagya/OpenImageEditor open .',
-    prompt: 'Read .openimageeditor/SKILL.md and inspect .openimageeditor/exports/current-canvas.png before editing.'
+    prompt: 'Read .openimageeditor/SKILL.md and inspect the current canvas image in .openimageeditor/exports/ before editing.'
   }
 ];
 
@@ -607,14 +603,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-sm font-semibold text-white">{ag.name}</span>
                       <div className="flex items-center gap-2">
-                        <a
-                          href={ag.keyUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[11px] text-[#9dc0fa] hover:underline inline-flex items-center gap-1"
-                        >
-                          Get Key <ExternalLink className="w-3 h-3" />
-                        </a>
                         <a
                           href={ag.docsUrl}
                           target="_blank"

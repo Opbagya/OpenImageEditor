@@ -611,6 +611,17 @@ export async function runAiEdit(
   model: string;
 }> {
   if (serverAvailable) {
+    const pid = String(payload.providerId || '');
+    if (pid.startsWith('agent:')) {
+      const res = await fetch('/api/agent/run', {
+        method: 'POST',
+        headers: headersWithPin({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ ...payload, agentId: pid.slice('agent:'.length) })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Coding agent could not finish this edit');
+      return data;
+    }
     const res = await fetch('/api/edit', {
       method: 'POST',
       headers: headersWithPin({ 'Content-Type': 'application/json' }),

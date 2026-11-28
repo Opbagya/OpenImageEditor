@@ -8,6 +8,7 @@ import { SidePanels } from './components/SidePanels';
 import { FastTooltip } from './components/FastTooltip';
 import type {
   Adjustments,
+  AgentInfo,
   AttachmentItem,
   CropRect,
   HistoryVersion,
@@ -22,6 +23,7 @@ import { flattenCompositeToDataUrl, generateMaskAndAnnotatedImages } from './uti
 import {
   activateProvider,
   checkLocalStudio,
+  fetchAgentBridgeInfo,
   fetchProvidersState,
   loadSavedProject,
   persistProject,
@@ -86,6 +88,8 @@ export function App() {
   const [prompt, setPrompt] = useState('');
   const [isRunning, setIsRunning] = useState(false);
   const [variants, setVariants] = useState<string[]>([]);
+  const [agentsList, setAgentsList] = useState<AgentInfo[]>([]);
+  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
 
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -127,6 +131,9 @@ export function App() {
       }
 
       if (studio.available && !studio.requiresPin) {
+        fetchAgentBridgeInfo(studio.available).then((info) => {
+          if (info?.agents) setAgentsList(info.agents);
+        }).catch(() => {});
         const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         ws = new WebSocket(`${proto}//${window.location.host}/ws`);
         ws.onmessage = async (ev) => {
@@ -417,7 +424,7 @@ export function App() {
       }
 
       const res = await runAiEdit(serverAvailable, {
-        providerId: providersState?.activeProvider,
+        providerId: selectedAgentId ? `agent:${selectedAgentId}` : providersState?.activeProvider,
         prompt: overridePrompt ?? prompt,
         baseImageDataUrl: project.baseImageDataUrl,
         maskDataUrl,
@@ -506,13 +513,16 @@ export function App() {
     );
   }
 
+  const activeAgentMeta = selectedAgentId ? agentsList.find((a) => a.id === selectedAgentId) : undefined;
   const activeProviderMeta = providersState?.providers.find((p) => p.id === providersState.activeProvider);
-  const activeHeaderLabel =
-    providersState?.activeProvider === 'custom' && providersState?.customKey
+  const activeHeaderLabel = activeAgentMeta
+    ? activeAgentMeta.name
+    : providersState?.activeProvider === 'custom' && providersState?.customKey
       ? providersState.customKey.name || providersState.customKey.model || 'Your key'
       : activeProviderMeta?.shortName || 'Gemini';
-  const activeHeaderConnected =
-    providersState?.activeProvider === 'custom'
+  const activeHeaderConnected = activeAgentMeta
+    ? Boolean(activeAgentMeta.installed)
+    : providersState?.activeProvider === 'custom'
       ? Boolean(providersState?.customKey?.configured && providersState?.customKey?.enabled)
       : Boolean(activeProviderMeta?.configured);
   const previousVersion =
@@ -739,8 +749,15 @@ export function App() {
             isRunning={isRunning}
             providers={providersState?.providers || []}
             customKey={providersState?.customKey}
-            activeProviderId={providersState?.activeProvider || 'google'}
+            activeProviderId={selectedAgentId ? `agent:${selectedAgentId}` : providersState?.activeProvider || 'google'}
+            serverAvailable={serverAvailable}
+            agents={agentsList}
             onSelectProvider={async (id) => {
+              if (id.startsWith('agent:')) {
+                setSelectedAgentId(id.slice('agent:'.length));
+                return;
+              }
+              setSelectedAgentId(null);
               const next = await activateProvider(serverAvailable, id);
               setProvidersState(next);
             }}

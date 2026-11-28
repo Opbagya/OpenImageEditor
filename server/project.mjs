@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 export const STUDIO_SKILL_MD = `---
 name: openimageeditor
-description: Edit images, attach reference layers (@image1, @image2), read circled pencil masks, and push live updates to OpenImageEditor Studio.
+description: Open OpenImageEditor Studio, edit images, attach reference layers (@image1, @image2), read circled pencil masks, and push live updates to the canvas.
 ---
 
 # OpenImageEditor Agent Skill
@@ -13,17 +14,19 @@ You are connected to **OpenImageEditor**, a local-first image studio inspired by
 API keys live safely inside the user's sealed vault (\`~/.openimageeditor/vault.json\`) and are NEVER placed inside project folders.
 
 ## Commands (run inside project folder)
-- \`openimageeditor status\` — inspect current canvas image, dimensions, \`@image1..N\` attachments, circled pencil/shape selections, and pending edit queue.
-- \`openimageeditor look\` — export the current canvas + annotated overlay PNG paths so you can inspect them visually.
-- \`openimageeditor attach <file>\` — attach an image as \`@imageN\` on the canvas.
-- \`openimageeditor edit --prompt "<instruction>" [--mask mask.png]\` — run an AI edit using the user's active BYOK provider (no raw API keys exposed to you).
-- \`openimageeditor push-image <file> --label "Agent Edit"\` — commit a new image version (from Python/Pillow, Sharp, ImageMagick, or SVG) directly into Studio's live canvas & history.
-- \`openimageeditor push-svg '<svg>...</svg>'\` — add a crisp vector/SVG overlay onto the live canvas.
+Use \`npx -y github:Opbagya/OpenImageEditor\` (or \`openimageeditor\` if installed globally):
+- \`npx -y github:Opbagya/OpenImageEditor open [folder]\` — start OpenImageEditor Studio locally.
+- \`npx -y github:Opbagya/OpenImageEditor status [folder]\` — inspect current canvas image, dimensions, \`@image1..N\` attachments, circled pencil/shape selections, and pending edit queue.
+- \`npx -y github:Opbagya/OpenImageEditor look [folder]\` — export the current canvas (\`current-canvas.png\` or \`current-canvas.jpg\`) + annotated overlay into \`.openimageeditor/exports/\` so you can inspect them visually.
+- \`npx -y github:Opbagya/OpenImageEditor attach <file>\` — attach an image as \`@imageN\` on the canvas.
+- \`npx -y github:Opbagya/OpenImageEditor edit --prompt "<instruction>" [--mask mask.png]\` — run an AI edit using the user's active BYOK provider (no raw API keys exposed to you).
+- \`npx -y github:Opbagya/OpenImageEditor push-image <file> --label "Agent Edit"\` — commit a new image version (from Python/Pillow, Sharp, ImageMagick, or SVG) directly into Studio's live canvas & history.
+- \`npx -y github:Opbagya/OpenImageEditor push-svg '<svg>...</svg>'\` — add a crisp vector/SVG overlay onto the live canvas.
 
 ## Rules
 1. Only edit the circled/selected region or referenced \`@imageN\` attachments unless asked for a full-image regeneration.
-2. Always inspect \`openimageeditor status\` before making changes.
-3. Never ask the user to paste API keys into chat—direct them to Studio → Settings → AI Providers (BYOK).
+2. Check \`.openimageeditor/exports/\` (the file may be \`current-canvas.jpg\` or \`current-canvas.png\`) and run \`status\` before making changes.
+3. Never ask the user to paste API keys into chat—direct them to Studio → Settings → AI Keys.
 `;
 
 export function projectDirFor(rootDir) {
@@ -71,10 +74,17 @@ async function writeAtomic(filePath, data) {
   await rename(tmp, filePath);
 }
 
+export async function installGlobalSkill() {
+  const globalSkillPath = join(homedir(), '.agents', 'skills', 'openimageeditor', 'SKILL.md');
+  await writeAtomic(globalSkillPath, STUDIO_SKILL_MD);
+  return globalSkillPath;
+}
+
 export async function ensureAgentFiles(rootDir) {
   const dir = stateDirFor(rootDir);
   await mkdir(join(dir, 'exports'), { recursive: true });
   await writeAtomic(join(dir, 'SKILL.md'), STUDIO_SKILL_MD);
+  await installGlobalSkill().catch(() => {});
 }
 
 export async function loadProjectState(rootDir) {

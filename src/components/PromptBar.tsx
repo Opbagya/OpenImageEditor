@@ -10,7 +10,7 @@ import {
   Eye,
   Layers
 } from 'lucide-react';
-import type { AttachmentItem, CustomKeyConfig, EditRegion, ProviderInfo, QueuedEdit, ToolMode } from '../types';
+import type { AgentInfo, AttachmentItem, CustomKeyConfig, EditRegion, ProviderInfo, QueuedEdit, ToolMode } from '../types';
 
 interface PromptBarProps {
   prompt: string;
@@ -30,6 +30,8 @@ interface PromptBarProps {
   providers: ProviderInfo[];
   customKey?: CustomKeyConfig;
   activeProviderId: string;
+  serverAvailable?: boolean;
+  agents?: AgentInfo[];
   onSelectProvider: (id: string) => void;
   onOpenSettings: (tab?: 'providers' | 'agents') => void;
   variants: string[];
@@ -55,6 +57,8 @@ export const PromptBar: React.FC<PromptBarProps> = ({
   providers,
   customKey,
   activeProviderId,
+  serverAvailable = false,
+  agents = [],
   onSelectProvider,
   onOpenSettings,
   variants,
@@ -77,9 +81,21 @@ export const PromptBar: React.FC<PromptBarProps> = ({
     return () => document.removeEventListener('mousedown', close);
   }, []);
 
+  const agentItems = agents.length
+    ? agents
+    : [
+        { id: 'claude-code', name: 'Claude Code', installed: false },
+        { id: 'opencode', name: 'OpenCode', installed: false },
+        { id: 'codex', name: 'OpenAI Codex CLI', installed: false },
+        { id: 'antigravity', name: 'Antigravity', installed: false }
+      ];
+  const activeAgent = activeProviderId.startsWith('agent:')
+    ? agentItems.find((a) => `agent:${a.id}` === activeProviderId)
+    : undefined;
   const activeProvider = providers.find((p) => p.id === activeProviderId) || providers[0];
-  const activeLabel =
-    activeProviderId === 'custom' && customKey
+  const activeLabel = activeAgent
+    ? activeAgent.name
+    : activeProviderId === 'custom' && customKey
       ? customKey.name || customKey.model || 'Your key'
       : activeProvider?.shortName || 'Gemini';
 
@@ -182,20 +198,33 @@ export const PromptBar: React.FC<PromptBarProps> = ({
 
             <div className="my-1.5 border-t border-white/10" />
             <div className="px-2.5 py-1 text-[11px] font-medium text-white/50">Coding agents</div>
-            {['Claude Code', 'OpenCode', 'OpenAI Codex CLI', 'Antigravity'].map((ag) => (
-              <button
-                key={ag}
-                type="button"
-                onClick={() => {
-                  setProviderOpen(false);
-                  onOpenSettings('agents');
-                }}
-                className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs text-white/80 hover:bg-white/[0.08]"
-              >
-                <span>{ag}</span>
-                <span className="text-[10px] text-white/45">Connect</span>
-              </button>
-            ))}
+            {agentItems.map((ag) => {
+              const isSelected = activeProviderId === `agent:${ag.id}`;
+              return (
+                <button
+                  key={ag.id}
+                  type="button"
+                  onClick={() => {
+                    setProviderOpen(false);
+                    if (serverAvailable && ag.installed) {
+                      onSelectProvider(`agent:${ag.id}`);
+                    } else {
+                      onOpenSettings('agents');
+                    }
+                  }}
+                  className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs ${
+                    isSelected ? 'bg-[#7baaf7]/20 text-[#9dc0fa]' : 'text-white/80 hover:bg-white/[0.08]'
+                  }`}
+                >
+                  <span>{ag.name}</span>
+                  {serverAvailable ? (
+                    <span className={`w-1.5 h-1.5 rounded-full ${ag.installed ? 'bg-emerald-400' : 'bg-white/25'}`} />
+                  ) : (
+                    <span className="text-[10px] text-white/45">Connect</span>
+                  )}
+                </button>
+              );
+            })}
 
             <div className="my-1.5 border-t border-white/10" />
             <button
