@@ -102,10 +102,11 @@ export const GoogleLogo: React.FC<{ className?: string }> = ({ className = 'w-4 
 );
 
 export const PexelsLogo: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none">
-    <rect width="24" height="24" rx="6" fill="#05A081" />
-    <path d="M7 6.5h5.8a4.2 4.2 0 0 1 0 8.4H9.8V18H7V6.5zm2.8 5.7h3a1.5 1.5 0 0 0 0-3h-3v3z" fill="#FFFFFF" />
-  </svg>
+  <img
+    src="/pexels-icon.png"
+    alt="Pexels"
+    className={`${className} rounded-[22%] object-contain shrink-0 select-none bg-[#191919]`}
+  />
 );
 
 export const getSourceWebUrl = (source: OnlineSource, query = '') => {
@@ -291,14 +292,6 @@ export const OnlineSearchModal: React.FC<OnlineSearchModalProps> = ({
   const [addedId, setAddedId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (open) {
-      setSource(initialSource);
-      setResults(CURATED_INSPIRATIONS[initialSource] || CURATED_INSPIRATIONS.pinterest);
-      setTimeout(() => inputRef.current?.focus(), 100);
-    }
-  }, [open, initialSource]);
-
   const fetchLiveImages = useCallback(async (searchQuery: string, currentSource: OnlineSource) => {
     if (!searchQuery.trim()) {
       setResults(CURATED_INSPIRATIONS[currentSource] || CURATED_INSPIRATIONS.pinterest);
@@ -377,6 +370,31 @@ export const OnlineSearchModal: React.FC<OnlineSearchModalProps> = ({
     setResults(fallback.length > 0 ? fallback : (CURATED_INSPIRATIONS[currentSource] || CURATED_INSPIRATIONS.pinterest));
     setIsLoading(false);
   }, []);
+
+  useEffect(() => {
+    if (open) {
+      setSource(initialSource);
+      if (query.trim()) {
+        fetchLiveImages(query, initialSource);
+      } else {
+        setResults(CURATED_INSPIRATIONS[initialSource] || CURATED_INSPIRATIONS.pinterest);
+      }
+      setTimeout(() => inputRef.current?.focus(), 100);
+    }
+  }, [open, initialSource, fetchLiveImages]);
+
+  // Debounced live search: searches automatically as user types without requiring manual click
+  useEffect(() => {
+    if (!open) return;
+    const timer = setTimeout(() => {
+      if (query.trim()) {
+        fetchLiveImages(query, source);
+      } else {
+        setResults(CURATED_INSPIRATIONS[source] || CURATED_INSPIRATIONS.pinterest);
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [query, source, open, fetchLiveImages]);
 
   const handleSourceChange = (s: OnlineSource) => {
     setSource(s);
@@ -529,15 +547,15 @@ export const OnlineSearchModal: React.FC<OnlineSearchModalProps> = ({
       </div>
 
       {/* Floating browser extension preview banner */}
-      <div className="flex items-center justify-between px-4 py-1.5 bg-[#1e2024]/80 border-b border-white/[0.06] text-[11px] text-white/65">
-        <span className="truncate">Drag any photo directly onto canvas</span>
+      <div className="flex items-center justify-between px-3.5 py-2 bg-[#1e2024]/90 border-b border-white/[0.08] text-[11px] text-white/75 shrink-0">
+        <span className="truncate">Drag photo to canvas, or:</span>
         <button
           type="button"
           onClick={() => openFloatingTab(source, query)}
-          className="text-[#7baaf7] hover:underline flex items-center gap-1 shrink-0 ml-2 cursor-pointer font-medium"
+          className="text-[#7baaf7] hover:text-[#9dc0fa] flex items-center gap-1.5 shrink-0 ml-2 cursor-pointer font-semibold bg-white/[0.06] hover:bg-white/[0.12] px-2.5 py-1 rounded-xl transition"
         >
-          <span>Open in mini window</span>
-          <ExternalLink className="w-2.5 h-2.5" />
+          <span>Open live {source}</span>
+          <ExternalLink className="w-3 h-3" />
         </button>
       </div>
 
