@@ -8,7 +8,7 @@ import {
   Terminal,
   X
 } from 'lucide-react';
-import type { AgentBridgeInfo, CustomApiFormat, ProvidersState } from '../types';
+import type { AgentBridgeInfo, AgentInfo, CustomApiFormat, ProvidersState } from '../types';
 import {
   activateProvider,
   fetchAgentBridgeInfo,
@@ -23,6 +23,7 @@ interface SettingsModalProps {
   serverAvailable: boolean;
   providersState: ProvidersState | null;
   onProvidersUpdated: (next: ProvidersState) => void;
+  onSelectAgent?: (agentId: string) => void;
 }
 
 const InfoTip: React.FC<{ text: string; pos?: 'top' | 'bottom' }> = ({ text, pos = 'top' }) => (
@@ -37,7 +38,7 @@ const InfoTip: React.FC<{ text: string; pos?: 'top' | 'bottom' }> = ({ text, pos
   </span>
 );
 
-const DEFAULT_AGENTS = [
+const DEFAULT_AGENTS: AgentInfo[] = [
   {
     id: 'claude-code',
     name: 'Claude Code',
@@ -82,7 +83,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
   serverAvailable,
   providersState,
-  onProvidersUpdated
+  onProvidersUpdated,
+  onSelectAgent
 }) => {
   const [tab, setTab] = useState<'providers' | 'agents'>(initialTab);
   const [draftKeys, setDraftKeys] = useState<Record<string, string>>({});
@@ -581,83 +583,116 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </>
           )}
 
-          {tab === 'agents' && (
-            <div className="space-y-3">
-              <div className="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-3.5 text-xs text-white/75 leading-relaxed space-y-1">
-                <div className="flex items-center gap-1.5 font-semibold text-white">
-                  <span>Why use a Coding Agent? (Do Step 1, then Step 2)</span>
-                  <InfoTip
-                    pos="bottom"
-                    text="Instead of paying per picture with an API key, a coding agent already living on your computer (like Antigravity) does the heavy lifting and drops the result straight onto your canvas!"
-                  />
-                </div>
-                <p>
-                  Using a key in <strong>AI Keys</strong> calls Gemini or OpenAI directly with your own API billing.
-                  Using a <strong>Coding Agent</strong> (like Antigravity or Claude Code on your computer) lets that agent create/edit images for you directly and send updates live to this screen without using your personal API quota.
-                </p>
-              </div>
+          {tab === 'agents' && (() => {
+            const installedAgents = agentsList.filter((a) => a.installed);
+            const primaryCmd = agentInfo?.projectDir
+              ? `npx -y github:Opbagya/OpenImageEditor open "${agentInfo.projectDir}"`
+              : 'npx -y github:Opbagya/OpenImageEditor open .';
+            const primaryPrompt =
+              'Read .openimageeditor/SKILL.md and inspect the current canvas image in .openimageeditor/exports/ before editing.';
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {agentsList.map((ag) => (
-                  <div key={ag.id} className="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-4 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-white">{ag.name}</span>
-                      <div className="flex items-center gap-2">
-                        <a
-                          href={ag.docsUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[11px] text-white/60 hover:underline inline-flex items-center gap-1"
-                        >
-                          Docs <ExternalLink className="w-3 h-3" />
-                        </a>
-                      </div>
-                    </div>
-
-                    <div className="bg-black/45 rounded-xl p-2.5 text-[11px] font-mono text-white/80 break-all">
-                      {ag.command}
-                    </div>
-
-                    <div className="space-y-2 pt-0.5">
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => copyText(ag.id + '-cmd', ag.command)}
-                          className="flex-1 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-xs text-white transition"
-                        >
-                          <span className="flex items-center gap-2 min-w-0">
-                            <span className="w-4 h-4 rounded-full bg-white/15 text-[10px] font-bold flex items-center justify-center shrink-0">1</span>
-                            <span className="truncate font-medium">
-                              {copiedId === ag.id + '-cmd' ? 'Copied command!' : 'Copy Cmd · Run in Terminal'}
-                            </span>
-                          </span>
-                          <Copy className="w-3.5 h-3.5 shrink-0 text-white/60" />
-                        </button>
-                        <InfoTip text="Step 1: Paste this spell in Terminal inside your folder. It builds a tiny tunnel so your agent can drop pictures straight onto your canvas." />
-                      </div>
-
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => copyText(ag.id + '-prompt', ag.prompt)}
-                          className="flex-1 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#7baaf7]/18 hover:bg-[#7baaf7]/28 border border-[#7baaf7]/25 text-xs text-[#9dc0fa] transition"
-                        >
-                          <span className="flex items-center gap-2 min-w-0">
-                            <span className="w-4 h-4 rounded-full bg-[#7baaf7]/30 text-[#9dc0fa] text-[10px] font-bold flex items-center justify-center shrink-0">2</span>
-                            <span className="truncate font-medium">
-                              {copiedId === ag.id + '-prompt' ? 'Copied prompt!' : 'Copy Prompt · Paste in Agent'}
-                            </span>
-                          </span>
-                          <Copy className="w-3.5 h-3.5 shrink-0 text-[#9dc0fa]/75" />
-                        </button>
-                        <InfoTip text="Step 2: Paste this into Antigravity (or Claude Code) so it wakes up and reads the rulebook. Step 1 plugs in the walkie-talkie; Step 2 says 'Hey, over!'" />
-                      </div>
-                    </div>
+            return (
+              <div className="space-y-3">
+                <div className="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-3.5 text-xs text-white/75 leading-relaxed space-y-1">
+                  <div className="flex items-center gap-1.5 font-semibold text-white">
+                    <span>Why use a Coding Agent?</span>
+                    <InfoTip
+                      pos="bottom"
+                      text="Instead of needing an API key, a coding agent already on your computer (like Antigravity or Claude Code) edits the photo and drops the result straight onto your canvas!"
+                    />
                   </div>
-                ))}
+                  <p>
+                    One setup works for <strong>Antigravity, Claude Code, OpenCode, and Codex CLI</strong> — you never need to type agent names manually.
+                  </p>
+                </div>
+
+                {/* Single clean universal setup card */}
+                <div className="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-semibold text-white">Connect any Coding Agent</div>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                        {agentsList.map((ag) => (
+                          <span
+                            key={ag.id}
+                            className={`inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border ${
+                              ag.installed
+                                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                                : 'bg-white/[0.04] border-white/[0.08] text-white/65'
+                            }`}
+                          >
+                            {ag.installed && <CheckCircle2 className="w-3 h-3" />}
+                            {ag.name}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    {serverAvailable && installedAgents.length > 0 && onSelectAgent && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectAgent(installedAgents[0].id);
+                          onClose();
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-[#7baaf7] hover:bg-[#93baf9] text-[#0d1117] text-xs font-semibold shrink-0"
+                      >
+                        Use {installedAgents[0].name} in Editor
+                      </button>
+                    )}
+                  </div>
+
+                  {serverAvailable && installedAgents.length > 0 ? (
+                    <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3 py-2 text-xs text-emerald-200/90 leading-relaxed">
+                      Ready! Global skill is installed and <strong>{installedAgents.map((a) => a.name).join(', ')}</strong> was detected automatically. Pick it in the bottom dropdown to edit directly inside OpenImageEditor.
+                    </div>
+                  ) : (
+                    <>
+                      <div className="bg-black/45 rounded-xl p-2.5 text-[11px] font-mono text-white/80 break-all">
+                        {primaryCmd}
+                      </div>
+
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => copyText('universal-cmd', primaryCmd)}
+                            className="flex-1 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-xs text-white transition"
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <span className="w-4 h-4 rounded-full bg-white/15 text-[10px] font-bold flex items-center justify-center shrink-0">1</span>
+                              <span className="truncate font-medium">
+                                {copiedId === 'universal-cmd' ? 'Copied command!' : 'Copy Cmd · Run once in Terminal'}
+                              </span>
+                            </span>
+                            <Copy className="w-3.5 h-3.5 shrink-0 text-white/60" />
+                          </button>
+                          <InfoTip text="Step 1: Paste this once in Terminal inside your photo folder. It starts the local app, installs the global skill for all agents, and turns on direct web-app editing." />
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => copyText('universal-prompt', primaryPrompt)}
+                            className="flex-1 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#7baaf7]/18 hover:bg-[#7baaf7]/28 border border-[#7baaf7]/25 text-xs text-[#9dc0fa] transition"
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <span className="w-4 h-4 rounded-full bg-[#7baaf7]/30 text-[#9dc0fa] text-[10px] font-bold flex items-center justify-center shrink-0">2</span>
+                              <span className="truncate font-medium">
+                                {copiedId === 'universal-prompt' ? 'Copied prompt!' : 'Copy Prompt · Optional if chatting in CLI'}
+                              </span>
+                            </span>
+                            <Copy className="w-3.5 h-3.5 shrink-0 text-[#9dc0fa]/75" />
+                          </button>
+                          <InfoTip text="Step 2 (optional): If you prefer chatting in Antigravity or Claude Code instead of this web app, paste this once so it reads your canvas." />
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
         </div>
       </div>
     </div>

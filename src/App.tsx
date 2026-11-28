@@ -3,6 +3,7 @@ import { TopBar } from './components/TopBar';
 import { CanvasStage } from './components/CanvasStage';
 import { PromptBar } from './components/PromptBar';
 import { SettingsModal } from './components/SettingsModal';
+import { WelcomeSetupModal } from './components/WelcomeSetupModal';
 import { ExportModal } from './components/ExportModal';
 import { SidePanels } from './components/SidePanels';
 import { FastTooltip } from './components/FastTooltip';
@@ -95,6 +96,7 @@ export function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<'providers' | 'agents'>('providers');
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [compareMode, setCompareMode] = useState(false);
   const [cropRect, setCropRect] = useState<CropRect>({ x: 0.08, y: 0.08, w: 0.84, h: 0.84, preset: 'Free' });
@@ -128,6 +130,17 @@ export function App() {
         ]);
         setProvidersState(pState);
         if (saved) setProject({ ...EMPTY_PROJECT, ...saved });
+        try {
+          const seenWelcome = localStorage.getItem('oie_onboarding_done');
+          const hasKey =
+            Boolean(pState?.customKey?.configured && pState?.customKey?.enabled) ||
+            Boolean(pState?.providers?.some((p) => p.configured));
+          if (!seenWelcome && !hasKey) {
+            setWelcomeOpen(true);
+          }
+        } catch {
+          // ignore storage restrictions
+        }
       }
 
       if (studio.available && !studio.requiresPin) {
@@ -851,6 +864,26 @@ export function App() {
         serverAvailable={serverAvailable}
         providersState={providersState}
         onProvidersUpdated={setProvidersState}
+        onSelectAgent={(id) => setSelectedAgentId(id)}
+      />
+
+      <WelcomeSetupModal
+        open={welcomeOpen}
+        serverAvailable={serverAvailable}
+        installedAgents={agentsList.filter((a) => a.installed)}
+        onClose={() => {
+          setWelcomeOpen(false);
+          try {
+            localStorage.setItem('oie_onboarding_done', '1');
+          } catch {
+            // ignore
+          }
+        }}
+        onUseAgent={(id) => setSelectedAgentId(id)}
+        onOpenApiKeys={() => {
+          setSettingsTab('providers');
+          setSettingsOpen(true);
+        }}
       />
 
       <ExportModal
