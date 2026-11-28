@@ -1,8 +1,8 @@
 # OpenImageEditor
 
-**Circle anything. Edit with your own AI.**
+**The agentic image editor — built for an agentic world.**
 
-OpenImageEditor is a local-first, open-source AI image studio. Circle the exact object you want to change, drop reference photos onto the canvas as `@image1`, and edit using your own API keys or local coding agents — with zero subscriptions.
+OpenImageEditor is a local-first, open-source agentic image studio. Circle the exact object you want to change, drop reference photos onto the canvas as `@image1`, and let coding agents (Antigravity, Claude Code, Codex, OpenCode) or your own AI keys edit live — with zero subscriptions and 100% face preservation.
 
 [Open Web App](https://openimageeditor.onkars.workers.dev/studio/) · [Website & Installers](https://openimageeditor.onkars.workers.dev)
 

@@ -14,12 +14,12 @@
       document.documentElement.dataset.os = ua.indexOf('win') > -1 ? 'win' : 'mac';
     } catch (e) {}
   </script>
-  <title>OpenImageEditor | Circle anything. Edit with your own AI.</title>
-  <meta name="description" content="Open-source local-first AI image studio. Circle sunglasses or cars to edit, drop @image1 layers, and connect your own API keys or coding agents." />
+  <title>OpenImageEditor | The agentic image editor</title>
+  <meta name="description" content="An agentic image editor built for an agentic world. Circle anything to edit, drop @image1 layers, and run with Antigravity, Claude Code, Codex, or your own AI keys." />
   <link rel="preload" href="./images/v2/demo-circle-sunglasses.jpg" as="image" type="image/jpeg" />
   <link rel="icon" href="./icon.svg?v=3" type="image/svg+xml" />
   <link rel="manifest" href="./studio/manifest.webmanifest" />
-  <link rel="stylesheet" href="./styles.css?v=5" />
+  <link rel="stylesheet" href="./styles.css?v=6" />
 </head>
 <body>
   <a class="skip-link" href="#top">Skip to content</a>
@@ -27,12 +27,12 @@
   <header class="top">
     <div class="wrap">
       <a class="logo" href="#top">
-        <img src="./icon.svg" alt="" width="24" height="24" />
+        <img src="./icon.svg" alt="" width="22" height="22" />
         <span>OpenImageEditor</span>
       </a>
 
       <nav aria-label="Main">
-        <a href="#workflow">Workflow</a>
+        <a href="#features">Features</a>
         <a href="#showcase">Showcase</a>
         <a href="#downloads">Install</a>
         <button type="button" data-open-contact>Contact</button>
@@ -56,40 +56,35 @@
   </header>
 
   <main id="top">
-    <!-- Hero -->
+    <!-- Minimalist Centered Hero -->
     <section class="hero">
       <div class="wrap">
-        <p class="eyebrow">Local-first · BYOK · Coding Agents</p>
+        <p class="eyebrow">Agentic Image Editor · Built for an Agentic World</p>
+        <h1>The agentic image editor.</h1>
+        <p class="lede">
+          Circle anything on your canvas, drop <code>@image1</code> references, and let coding agents or your own AI keys edit live — with 100% face preservation.
+        </p>
 
-        <div class="hero-head">
-          <h1>Circle anything.<br />Edit with your own AI.</h1>
-
-          <div class="hero-right">
-            <p class="lede">
-              An open-source image studio on your machine. Circle objects to edit, drop <code>@image1</code> layers, and preserve faces 100%.
-            </p>
-            <div class="hero-actions">
-              <a class="btn solid" href="./studio/">Open Web App</a>
-              <a class="btn" href="#downloads">Install locally</a>
-              <button class="btn" type="button" data-open-film>
-                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                  <path d="M8 5v14l11-7z" />
-                </svg>
-                <span>Watch video</span>
-              </button>
-            </div>
-          </div>
+        <div class="hero-actions">
+          <a class="btn solid" href="./studio/">Open Web App</a>
+          <a class="btn" href="#downloads">Install locally</a>
+          <button class="btn" type="button" data-open-film>
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+            <span>Watch video</span>
+          </button>
         </div>
 
-        <!-- Interactive Demo Stage (from real video frames, no zoom modal) -->
+        <!-- Minimal Interactive Demo Stage -->
         <div class="stage">
           <div class="stage-bar">
             <div class="tabs" role="tablist" aria-label="Demo scenes">
               <button class="tab" type="button" role="tab" aria-selected="true" data-reel-src="./images/v2/demo-circle-sunglasses.jpg" data-reel-cap="01 · Circle sunglasses → change my wayfarers to rayban aviators">01 · Circle</button>
               <button class="tab" type="button" role="tab" aria-selected="false" data-reel-src="./images/v2/demo-aviators-result.jpg" data-reel-cap="02 · Ray-Ban Aviators applied with 100% face preservation">02 · Result</button>
-              <button class="tab" type="button" role="tab" aria-selected="false" data-reel-src="./images/v2/demo-smart-scan.jpg" data-reel-cap="03 · Smart Scan isolates cars, glasses, and objects in one click">03 · Smart Scan</button>
+              <button class="tab" type="button" role="tab" aria-selected="false" data-reel-src="./images/v2/demo-smart-scan.jpg" data-reel-cap="03 · Smart Scan detects cars, glasses, and objects">03 · Smart Scan</button>
               <button class="tab" type="button" role="tab" aria-selected="false" data-reel-src="./images/v2/demo-car-prompt.jpg" data-reel-cap="04 · Click detected car → swap G-Wagon for another vehicle">04 · Swap</button>
-              <button class="tab" type="button" role="tab" aria-selected="false" data-reel-src="./images/v2/demo-urus-result.jpg" data-reel-cap="05 · Black Lamborghini Urus blended into the snowy scene">05 · Final</button>
+              <button class="tab" type="button" role="tab" aria-selected="false" data-reel-src="./images/v2/demo-urus-result.jpg" data-reel-cap="05 · Black Lamborghini Urus blended into the scene">05 · Final</button>
             </div>
             <span class="stage-cap" data-reel-caption>01 · Circle sunglasses → change my wayfarers to rayban aviators</span>
           </div>
@@ -100,35 +95,28 @@
       </div>
     </section>
 
-    <!-- What is OpenImageEditor? (OpenFilm split style) -->
-    <section class="section" id="workflow">
-      <div class="wrap split">
-        <div>
-          <h2>What is OpenImageEditor?</h2>
-          <p class="lede">
-            Every edit starts on your canvas. Circle what changes, keep faces and unedited pixels untouched, and run with your own keys or coding agent.
-          </p>
-          <a class="more" href="#downloads">Install on Mac or Windows &rarr;</a>
-        </div>
+    <!-- Minimalist Feature List -->
+    <section class="section" id="features">
+      <div class="wrap">
+        <h2 class="sec-title">Built for an agentic world</h2>
+        <p class="sec-sub">Your coding agents and AI models work directly on your local canvas — no subscriptions, no cloud lock-in.</p>
 
         <ol class="features">
-          <li><b>Circle to edit</b><span>Draw a circle, box, or lasso around any object; everything else stays untouched.</span></li>
-          <li><b>100% face lock</b><span>Prompts enforce strict facial-structure and identity preservation by default.</span></li>
-          <li><b>Smart object scan</b><span>Detect people, glasses, or vehicles in one click to move, remove, or swap.</span></li>
-          <li><b>@image1 + web</b><span>Drag photos from Pinterest, Google Images, or Pexels straight onto the canvas.</span></li>
-          <li><b>Any coding agent</b><span>Antigravity, Claude Code, Codex CLI, or OpenCode pushing live via WebSocket.</span></li>
-          <li><b>Sealed BYOK vault</b><span>Gemini, OpenAI, and Anthropic keys encrypted with AES-256-GCM on your disk.</span></li>
+          <li><b>Agentic workflow</b><span>Connect Antigravity, Claude Code, OpenAI Codex CLI, or OpenCode. Agents inspect the canvas and push edits live over WebSocket.</span></li>
+          <li><b>Circle to edit</b><span>Draw a circle, rectangle, lasso, or pencil stroke around what changes; everything outside stays untouched.</span></li>
+          <li><b>100% face lock</b><span>Every AI and agent prompt enforces strict facial-structure and identity preservation by default.</span></li>
+          <li><b>Smart object scan</b><span>Detect people, sunglasses, and vehicles in one click to move, remove, or swap elements.</span></li>
+          <li><b>@image1 + live web</b><span>Open Pinterest, Google Images, or Pexels from the prompt bar and drag photos directly onto your canvas.</span></li>
+          <li><b>Sealed BYOK vault</b><span>Gemini, OpenAI, and Anthropic keys are AES-256-GCM encrypted in <code>~/.openimageeditor/vault.json</code>.</span></li>
         </ol>
       </div>
     </section>
 
-    <!-- Feature Showcase -->
+    <!-- Minimal 2x2 Showcase -->
     <section class="section" id="showcase">
       <div class="wrap">
-        <div class="sec-head">
-          <h2>Real frames from the studio</h2>
-          <p>Captured directly from the editor — no mockups.</p>
-        </div>
+        <h2 class="sec-title">In action</h2>
+        <p class="sec-sub">Unedited frames from the studio.</p>
 
         <div class="gallery">
           <figure class="shot">
@@ -146,8 +134,8 @@
               <img src="./images/v2/demo-urus-result.jpg" width="1600" height="900" loading="lazy" alt="Detected G-Wagon swapped into a black Lamborghini Urus" />
             </div>
             <figcaption>
-              <b>Smart Scan &amp; object replacement</b>
-              <span>Detect background elements automatically and swap them cleanly.</span>
+              <b>Smart Scan &amp; object swap</b>
+              <span>Isolate background elements and swap them cleanly.</span>
             </figcaption>
           </figure>
 
@@ -157,7 +145,7 @@
             </div>
             <figcaption>
               <b>Drop @image1 from the web</b>
-              <span>Open Pinterest, Google Images, or Pexels from the prompt bar and drag onto the canvas.</span>
+              <span>Drag from Pinterest, Google Images, or Pexels right onto the canvas.</span>
             </figcaption>
           </figure>
 
@@ -166,24 +154,21 @@
               <img src="./images/feature-agents.webp" width="1600" height="1000" loading="lazy" alt="Coding Agents settings showing Antigravity, Claude Code, Codex, and OpenCode" />
             </div>
             <figcaption>
-              <b>Coding Agents &amp; encrypted vault</b>
-              <span>Run Antigravity, Claude Code, Codex, or OpenCode locally with AES-256-GCM keys.</span>
+              <b>Agentic studio &amp; local vault</b>
+              <span>Run Antigravity, Claude Code, Codex, or OpenCode locally with encrypted keys.</span>
             </figcaption>
           </figure>
         </div>
       </div>
     </section>
 
-    <!-- Compact Install Section (Mac & Windows only) -->
+    <!-- Compact Install Strip (Mac & Windows only) -->
     <section class="section" id="downloads">
       <div class="wrap">
-        <div class="sec-head">
-          <h2>Install locally</h2>
-          <p>Mac and Windows desktop studios. Open source and verified by SHA-256.</p>
-        </div>
+        <h2 class="sec-title">Install locally</h2>
+        <p class="sec-sub">Paste one command on Mac or Windows. Open source and verified by SHA-256.</p>
 
         <div class="install-grid">
-          <!-- Mac -->
           <div class="install-box" data-os-card="mac">
             <div class="install-head">
               <div class="install-title">
@@ -203,7 +188,6 @@
             </div>
           </div>
 
-          <!-- Windows -->
           <div class="install-box" data-os-card="win">
             <div class="install-head">
               <div class="install-title">
@@ -241,7 +225,7 @@
       </div>
 
       <div class="foot-links">
-        <a href="#workflow">Workflow</a>
+        <a href="#features">Features</a>
         <a href="#showcase">Showcase</a>
         <a href="#downloads">Install</a>
         <button type="button" data-open-contact>Contact</button>
@@ -250,7 +234,7 @@
     </div>
   </footer>
 
-  <!-- Watch Video Dialog (Google Drive stream embed) -->
+  <!-- Watch Video Dialog -->
   <dialog class="modal film" data-film-modal aria-label="OpenImageEditor Demo Video">
     <div class="modal-head">
       <strong>OpenImageEditor Demo (2:38)</strong>
@@ -292,7 +276,7 @@
     </div>
   </dialog>
 
-  <script src="./config.js?v=5"></script>
-  <script src="./app.js?v=5"></script>
+  <script src="./config.js?v=6"></script>
+  <script src="./app.js?v=6"></script>
 </body>
 </html>
