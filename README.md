@@ -1,17 +1,40 @@
 # OpenImageEditor
 
-OpenImageEditor is an offline-first, zero-server-cost AI image studio inspired by **Google Pics** and **OpenFilm**.
+A clean, free, offline-first photo editor that keeps your photos on your own device — with built-in offline tools, your own AI keys, or your local coding agent.
 
-## Features
-- **Google Pics Minimalist Canvas**: Centered stage, floating pill toolbar (`Undo`, `Redo`, `Zoom`, `Fit`, `Crop`, `Adjust`, `Compare`), floating contextual `"Describe changes... | Add"` popover, and bottom prompt bar.
-- **Minimal Markup & Selection Tools**: `Select`, `Pencil`, `Circle`, `Box`, `Lasso`, `Object Select`, and `Text` layers. Generates both a binary edit mask and a visual annotated guide for vision models.
-- **`@image1`, `@image2` Smart Attachment Workflow**: Drag-and-drop or attach PNG/JPEG/WebP/HEIC/PSD/TIFF/SVG/AVIF/GIF/BMP/ICO images. They appear directly on the canvas with a dim highlight border to position & resize, auto-tagged `@image1`, `@image2`... in the bottom attachments bar with `@` autocomplete in prompts.
-- **BYOK & External Coding Agents**: Connect **Google Gemini**, **OpenAI**, **Anthropic Claude**, or **Your own key** (any custom/OpenAI-compatible endpoint) — plus **Claude Code**, **OpenCode**, **Codex**, and **Antigravity** via local CLI + live WebSocket sync.
-- **Cross-Platform (Windows, macOS, Linux, Android, iOS)**:
-  - **Windows / macOS / Linux**: Double-click `start-windows.bat` or `start-mac-linux.command` (or run `npm start`).
-  - **Android / iOS**: Install as an offline PWA via *Add to Home Screen* OR run `node bin/openimageeditor.mjs open --lan` on your PC and connect securely from your phone using the generated 6-digit PIN.
+🌐 **Website & Live Web App:** https://openimageeditor.onkars.workers.dev
 
-## Security Model
-- Zero OpenImageEditor cloud servers (`$0` server cost).
-- Keys stay in `~/.openimageeditor/vault.json` (`0600`), sealed with AES-256-GCM (optional custom passphrase lock), and are **never echoed back to the browser UI** or placed inside project workspaces.
-- Server listens strictly on `127.0.0.1` by default and validates `Host` headers against DNS rebinding.
+---
+
+## Why OpenImageEditor? (The Problems It Solves)
+
+### 1. "I just want to remove a background, blur a password, or shrink a photo under 500 KB without uploading it to 5 sketchy websites."
+**How OpenImageEditor solves it:**
+Click one **Tools** button and everything runs **100% offline inside your browser** (no internet, no API key, no server uploads):
+- **Background Remover** — smooth 1-click subject cutout (transparent PNG or solid backdrop).
+- **Privacy Blur & Pixelate** — drag boxes over faces, passwords, or license plates before sharing.
+- **Resize & Shrink** — social/passport presets or compress automatically under `200 KB` / `500 KB` / `1 MB`.
+- **Format Converter** — convert between PNG, JPEG, WebP, PDF, ICO, AVIF, TIFF, BMP, and SVG.
+- **Strip GPS & Camera Info** — check if a phone photo hides your GPS location or camera model, and wipe it clean.
+- **Watermark** — stamp text or tiled patterns cleanly with adjustable opacity and size.
+
+### 2. "Photoshop is overwhelming, and AI websites ruin the whole photo when I only wanted to fix one thing."
+**How OpenImageEditor solves it:**
+- **Circle what to change:** Draw with Pencil, Box, Circle, or Lasso around the exact area you want edited — the rest of your photo stays untouched.
+- **Drop reference photos (`@image1`):** Drag a photo straight onto the canvas and mention `@image1` in your prompt.
+- **Zero clutter:** Essentials like `Crop`, `Adjust`, `Compare`, `Text`, and `Tools` stay simple and out of your way.
+
+### 3. "I don't want another monthly AI subscription."
+**How OpenImageEditor solves it:**
+- **Use a Coding Agent (no API key needed):** Run once locally and OpenImageEditor auto-detects **Antigravity**, **Claude Code**, **OpenCode**, or **Codex CLI** so you can type edits right inside the editor.
+- **Or Bring Your Own Key (BYOK):** Plug in your own Gemini, OpenAI, Claude, or custom endpoint key. Keys stay on your own device (`~/.openimageeditor/vault.json` encrypted with AES-256-GCM when running locally).
+
+---
+
+## Quick Start
+
+**Run locally (Mac, Windows, Linux):**
+```bash
+npx -y github:Opbagya/OpenImageEditor open .
+```
+Or download the ready-to-run app for **macOS**, **Windows**, or **Offline Web App** from [openimageeditor.onkars.workers.dev](https://openimageeditor.onkars.workers.dev/#downloads).
