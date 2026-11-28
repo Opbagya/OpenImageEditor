@@ -1,33 +1,55 @@
 # OpenImageEditor
 
-A clean, free, offline-first photo editor that keeps your photos on your own device — with built-in offline tools, your own AI keys, or your local coding agent.
+**Stop typing and praying. Circle what you want to change, drop `@image1` onto the canvas, and edit with any coding agent or AI key — free and open source.**
 
-🌐 **Website & Live Web App:** https://openimageeditor.onkars.workers.dev
+🌐 **[Try Live Web App](https://openimageeditor.onkars.workers.dev/studio/)** · **[Website & Downloads (Mac / Windows / Offline)](https://openimageeditor.onkars.workers.dev)**
+
+![OpenImageEditor Studio](website/images/hero-studio.webp)
 
 ---
 
-## Why OpenImageEditor? (The Problems It Solves)
+## Why OpenImageEditor?
 
-### 1. "I just want to remove a background, blur a password, or shrink a photo under 500 KB without uploading it to 5 sketchy websites."
-**How OpenImageEditor solves it:**
-Click one **Tools** button and everything runs **100% offline inside your browser** (no internet, no API key, no server uploads):
-- **Background Remover + Touch-up Brush** — 1-click subject cutout with Erase/Restore brush and size slider.
-- **Privacy Blur & Pixelate** — drag boxes over faces, passwords, or license plates before sharing.
-- **Resize & Shrink** — social/passport presets or compress automatically under `200 KB` / `500 KB` / `1 MB`.
-- **Format Converter** — convert between PNG, JPEG, WebP, PDF, ICO, AVIF, TIFF, BMP, and SVG.
-- **Strip GPS & Camera Info** — check if a phone photo hides your GPS location or camera model, and wipe it clean.
-- **Remove Watermark** — brush over corner logos or text watermarks to erase them cleanly offline.
+### 1. ChatGPT & Gemini make you "type and pray." OpenImageEditor lets you target and edit.
+When you upload a photo to ChatGPT or Gemini and type *"change the scarf"* or *"put these glasses on me"*, you have no way to point at the exact area — so the AI often regenerates the whole face, lighting, or background.
 
-### 2. "Photoshop is overwhelming, and AI websites ruin the whole photo when I only wanted to fix one thing."
 **How OpenImageEditor solves it:**
-- **Circle what to change:** Draw with Pencil, Box, Circle, or Lasso around the exact area you want edited — the rest of your photo stays untouched.
-- **Drop reference photos (`@image1`):** Drag a photo straight onto the canvas and mention `@image1` in your prompt.
-- **Zero clutter:** Essentials like `Crop`, `Adjust`, `Compare`, `Text`, and `Tools` stay simple and out of your way.
+- **Circle, Box, or Lasso what to change:** Draw right over the exact spot on your photo. Everything outside your selection stays untouched.
 
-### 3. "I don't want another monthly AI subscription."
+![Circle anything with Pencil](website/images/feature-pencil.webp)
+
+- **Drop reference photos right onto the canvas (`@image1`, `@image2`):** Drag any image onto your photo, position/resize it where it belongs, and type `@image1` in your prompt.
+
+![Drop and position @image1](website/images/feature-attach.webp)
+
+---
+
+### 2. Use ANY coding agent or AI key — no lock-in
+ChatGPT locks you into OpenAI. Gemini locks you into Google. Claude locks you into Anthropic.
+
 **How OpenImageEditor solves it:**
-- **Use a Coding Agent (no API key needed):** Run once locally and OpenImageEditor auto-detects **Antigravity**, **Claude Code**, **OpenCode**, or **Codex CLI** so you can type edits right inside the editor.
-- **Or Bring Your Own Key (BYOK):** Plug in your own Gemini, OpenAI, Claude, or custom endpoint key. Keys stay on your own device (`~/.openimageeditor/vault.json` encrypted with AES-256-GCM when running locally).
+- **Use your Coding Agent (no API key needed):** Run one command locally and OpenImageEditor auto-detects **Antigravity, Claude Code, OpenCode, or Codex CLI** so you can type edits right inside the editor.
+
+![Connect Coding Agents](website/images/feature-agents.webp)
+
+- **Or Bring Your Own Key (BYOK):** Plug in your own Gemini, OpenAI, Claude, or custom endpoint key. Keys stay on your own device (`~/.openimageeditor/vault.json`, AES-256-GCM encrypted locally).
+
+![Bring Your Own AI Keys](website/images/feature-byok.webp)
+
+---
+
+### 3. Built-in Offline Tools (no internet or API key needed)
+One clean **Tools** drawer on the left keeps everyday edits fast and private without cluttering your screen:
+- **Remove Background** — 1-click subject cutout with an **Erase / Restore brush** directly on the zoomed canvas.
+- **Privacy Blur & Pixelate** — drag boxes over faces, passwords, or license plates.
+- **Resize & Shrink** — social/passport presets or compress under `200 KB`, `500 KB`, or `1 MB`.
+- **Format Converter** — convert offline between PNG, JPEG, WebP, PDF, ICO, AVIF, TIFF, BMP, and SVG.
+- **Strip GPS & Camera Info** — inspect and wipe hidden EXIF/GPS location tags before sharing.
+- **Remove Watermark** — brush over corner logos or date stamps to erase them cleanly.
+
+Built cleanly for both **desktop** and **mobile (iOS & Android)**:
+
+![Mobile Layout](website/images/feature-mobile.webp)
 
 ---
 
