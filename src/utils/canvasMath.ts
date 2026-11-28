@@ -202,7 +202,7 @@ export async function generateMaskAndAnnotatedImages({
           Math.PI * 2
         );
         mctx.fill();
-      } else if (r.tool === 'lasso' || r.tool === 'magic') {
+      } else if (r.tool === 'lasso') {
         if (r.points.length >= 3) {
           mctx.beginPath();
           mctx.moveTo(r.points[0].x * width, r.points[0].y * height);
@@ -264,7 +264,7 @@ export async function generateMaskAndAnnotatedImages({
       for (let i = 1; i < r.points.length; i++) {
         actx.lineTo(r.points[i].x * width, r.points[i].y * height);
       }
-      if (r.tool === 'lasso' || r.tool === 'magic') {
+      if (r.tool === 'lasso') {
         actx.closePath();
         actx.fill();
       }
@@ -323,83 +323,4 @@ export async function dataUrlToPngBlob(dataUrl: string): Promise<Blob> {
   c.height = img.naturalHeight;
   c.getContext('2d')!.drawImage(img, 0, 0);
   return new Promise((resolve) => c.toBlob((b) => resolve(b!), 'image/png'));
-}
-
-/**
- * Offline smart object/color region selector (flood-fill + boundary polygon).
- */
-export async function magicSelectRegion(
-  baseImageDataUrl: string,
-  normX: number,
-  normY: number,
-  tolerance = 36
-): Promise<{ bbox: BBox; points: Point[] }> {
-  const img = await loadImg(baseImageDataUrl);
-  const sampleW = 160;
-  const sampleH = Math.max(60, Math.round((img.naturalHeight / img.naturalWidth) * sampleW));
-  const c = document.createElement('canvas');
-  c.width = sampleW;
-  c.height = sampleH;
-  const ctx = c.getContext('2d')!;
-  ctx.drawImage(img, 0, 0, sampleW, sampleH);
-  const { data } = ctx.getImageData(0, 0, sampleW, sampleH);
-
-  const sx = Math.min(sampleW - 1, Math.max(0, Math.round(normX * sampleW)));
-  const sy = Math.min(sampleH - 1, Math.max(0, Math.round(normY * sampleH)));
-  const startIdx = (sy * sampleW + sx) * 4;
-  const r0 = data[startIdx];
-  const g0 = data[startIdx + 1];
-  const b0 = data[startIdx + 2];
-
-  const visited = new Uint8Array(sampleW * sampleH);
-  const queue = [sy * sampleW + sx];
-  visited[sy * sampleW + sx] = 1;
-
-  let minX = sx;
-  let maxX = sx;
-  let minY = sy;
-  let maxY = sy;
-  let count = 0;
-
-  while (queue.length > 0 && count < sampleW * sampleH) {
-    const idx = queue.pop()!;
-    const x = idx % sampleW;
-    const y = (idx - x) / sampleW;
-    count++;
-    if (x < minX) minX = x;
-    if (x > maxX) maxX = x;
-    if (y < minY) minY = y;
-    if (y > maxY) maxY = y;
-
-    const neighbors = [
-      x > 0 ? idx - 1 : -1,
-      x + 1 < sampleW ? idx + 1 : -1,
-      y > 0 ? idx - sampleW : -1,
-      y + 1 < sampleH ? idx + sampleW : -1
-    ];
-    for (const n of neighbors) {
-      if (n < 0 || visited[n]) continue;
-      const p = n * 4;
-      const dist =
-        Math.abs(data[p] - r0) + Math.abs(data[p + 1] - g0) + Math.abs(data[p + 2] - b0);
-      if (dist <= tolerance * 3) {
-        visited[n] = 1;
-        queue.push(n);
-      }
-    }
-  }
-
-  const bbox: BBox = {
-    x: Math.max(0, minX / sampleW),
-    y: Math.max(0, minY / sampleH),
-    w: Math.max(0.06, (maxX - minX + 1) / sampleW),
-    h: Math.max(0.06, (maxY - minY + 1) / sampleH)
-  };
-  const points: Point[] = [
-    { x: bbox.x, y: bbox.y },
-    { x: bbox.x + bbox.w, y: bbox.y },
-    { x: bbox.x + bbox.w, y: bbox.y + bbox.h },
-    { x: bbox.x, y: bbox.y + bbox.h }
-  ];
-  return { bbox, points };
 }

@@ -116,12 +116,18 @@ export const TopBar: React.FC<TopBarProps> = ({
       <div className="hidden md:flex items-center justify-between h-14 px-4 gap-3">
         {/* Left: Brand + Document Title */}
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex items-center gap-2 shrink-0">
+          <a
+            href="https://openimageeditor.onkars.workers.dev"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-tooltip="Open OpenImageEditor Website"
+            className="flex items-center gap-2 shrink-0 rounded-lg px-1 py-0.5 hover:bg-white/[0.06] transition"
+          >
             <img src="./icon.svg" alt="OpenImageEditor" className="w-7 h-7 rounded-lg shadow-sm" />
             <span className="text-[15px] font-medium tracking-tight text-white whitespace-nowrap">
               OpenImageEditor
             </span>
-          </div>
+          </a>
 
           <span className="text-white/20 select-none">/</span>
 
@@ -364,7 +370,15 @@ export const TopBar: React.FC<TopBarProps> = ({
       {/* MOBILE / ANDROID / iOS COMPACT HEADER (< 768px) */}
       <div className="flex md:hidden items-center justify-between h-12 px-3 gap-2">
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <img src="./icon.svg" alt="OpenImageEditor" className="w-6 h-6 rounded-md shrink-0" />
+          <a
+            href="https://openimageeditor.onkars.workers.dev"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="OpenImageEditor Website"
+            className="shrink-0"
+          >
+            <img src="./icon.svg" alt="OpenImageEditor" className="w-6 h-6 rounded-md" />
+          </a>
           <span className="text-sm font-medium text-white truncate min-w-0">{projectName}</span>
         </div>
 

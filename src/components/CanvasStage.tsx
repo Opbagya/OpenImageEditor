@@ -11,7 +11,6 @@ import {
   Square,
   Trash2,
   Type,
-  Wand2,
   Check,
   X
 } from 'lucide-react';
@@ -25,7 +24,7 @@ import type {
   TextLayer,
   ToolMode
 } from '../types';
-import { buildCssFilterString, computeBBox, magicSelectRegion } from '../utils/canvasMath';
+import { buildCssFilterString, computeBBox } from '../utils/canvasMath';
 
 export interface CanvasInteractiveOverlay {
   mode: 'bg-refine' | 'watermark-remove' | 'privacy-blur';
@@ -92,7 +91,6 @@ const TOOLS: { id: ToolMode; label: string; shortcut: string; icon: React.Compon
   { id: 'circle', label: 'Circle / Oval', shortcut: 'O', icon: Circle },
   { id: 'rect', label: 'Box Select', shortcut: 'R', icon: Square },
   { id: 'lasso', label: 'Lasso Freehand', shortcut: 'L', icon: Lasso },
-  { id: 'magic', label: 'Object Select', shortcut: 'W', icon: Wand2 },
   { id: 'text', label: 'Add Text', shortcut: 'T', icon: Type }
 ];
 
@@ -369,23 +367,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       return;
     }
 
-    if (activeTool === 'magic') {
-      const { bbox, points } = await magicSelectRegion(baseImageDataUrl, pt.x, pt.y);
-      const id = `reg-${Date.now()}`;
-      onAddRegion({
-        id,
-        tool: 'magic',
-        label: `Object ${regions.length + 1}`,
-        points,
-        bbox,
-        instruction: ''
-      });
-      onSelectRegion(id);
-      onSelectAttachment(null);
-      setPopoverInput('');
-      return;
-    }
-
     if (activeTool === 'text') {
       onSelectAttachment(null);
       onSelectRegion(null);
@@ -546,7 +527,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       );
     }
 
-    if ((tool === 'rect' || tool === 'magic') && pts.length >= 2) {
+    if (tool === 'rect' && pts.length >= 2) {
       const box = computeBBox(pts);
       return (
         <rect

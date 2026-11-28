@@ -371,7 +371,6 @@ export function App() {
       else if (e.key.toLowerCase() === 'o') setActiveTool('circle');
       else if (e.key.toLowerCase() === 'r') setActiveTool('rect');
       else if (e.key.toLowerCase() === 'l') setActiveTool('lasso');
-      else if (e.key.toLowerCase() === 'w') setActiveTool('magic');
       else if (e.key.toLowerCase() === 't') setActiveTool('text');
     };
     window.addEventListener('keydown', onKey);
