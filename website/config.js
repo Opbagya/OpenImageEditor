@@ -3,7 +3,7 @@ window.OIE_CONFIG = {
   githubRepo: 'Opbagya/OpenImageEditor',
   linkedinUrl: 'https://www.linkedin.com/in/onkar-bagimani',
   driveVideoPreviewUrl: 'https://drive.google.com/file/d/1ti9osFCuXefCXGUpxscp34KAHbnd20B1/preview',
-  googleClientId: '',
+  googleClientId: '337056822852-t4vmp4sn3kvnoth0ed7vtl7ve6k1r456.apps.googleusercontent.com',
   appName: 'OpenImageEditor',
   version: '1.0.0',
   sha256: {

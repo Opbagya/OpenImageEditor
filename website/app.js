@@ -180,31 +180,162 @@
     }
   }
 
-  // Login modal
+  // ─── Sign-in page + Google OAuth (secretless redirect flow) ───────────────
   var loginModal = document.querySelector('[data-login-modal]');
   var loginNextUrl = '/studio/';
+  var authPopup = null;
+  var authPopupTimer = null;
+
+  function loginErrorEl() {
+    return document.querySelector('[data-login-error]');
+  }
+
+  function showLoginError(message) {
+    var el = loginErrorEl();
+    if (!el) return;
+    el.textContent = message;
+    el.hidden = false;
+  }
+
+  function clearLoginError() {
+    var el = loginErrorEl();
+    if (!el) return;
+    el.textContent = '';
+    el.hidden = true;
+  }
+
+  function setLoginLoading(loading) {
+    var el = document.querySelector('[data-login-loading]');
+    if (el) el.hidden = !loading;
+  }
+
+  function safeNext(value) {
+    var next = String(value || '/studio/');
+    if (next.indexOf('./') === 0) next = '/' + next.slice(2);
+    if (next === '/studio' || next === '/studio/' || next === '/studio/index.html') return '/studio/';
+    if (next === '/#downloads' || next === '/index.html#downloads') return next;
+    if (/^\/downloads\/[A-Za-z0-9][A-Za-z0-9._-]*\.(zip|dmg)$/i.test(next)) return next;
+    return '/studio/';
+  }
+
+  function stopPopupWatch() {
+    if (authPopupTimer) {
+      window.clearInterval(authPopupTimer);
+      authPopupTimer = null;
+    }
+    authPopup = null;
+  }
+
+  function startGoogleLogin() {
+    var next = safeNext(loginNextUrl);
+    var url = '/api/auth/google-implicit?next=' + encodeURIComponent(next);
+
+    clearLoginError();
+    setLoginLoading(true);
+
+    var popup = window.open(url, 'oie-google-login', 'popup=yes,width=520,height=680');
+    if (!popup) {
+      // Popup blocked: use the same flow as a full-page redirect.
+      window.location.href = url;
+      return;
+    }
+
+    authPopup = popup;
+    try { popup.focus(); } catch (e) {}
+
+    if (authPopupTimer) window.clearInterval(authPopupTimer);
+    authPopupTimer = window.setInterval(function () {
+      if (!authPopup || authPopup.closed) {
+        stopPopupWatch();
+        setLoginLoading(false);
+        return;
+      }
+
+      // Some browsers sever window.opener across Google's domain. Polling the
+      // session makes the popup flow work even when postMessage cannot.
+      fetch('/api/auth/session', { cache: 'no-store' })
+        .then(function (response) { return response.json(); })
+        .then(function (data) {
+          if (data && data.loggedIn) {
+            var next = safeNext(loginNextUrl);
+            try { authPopup.close(); } catch (e) {}
+            stopPopupWatch();
+            window.location.href = next;
+          }
+        })
+        .catch(function () {});
+    }, 1200);
+  }
+
+  window.addEventListener('message', function (event) {
+    if (event.origin !== window.location.origin) return;
+    if (!event.data) return;
+
+    if (event.data.type === 'oie-auth-failed') {
+      stopPopupWatch();
+      setLoginLoading(false);
+      showLoginError(event.data.message || 'Google sign-in did not finish. Please try again.');
+      return;
+    }
+
+    if (event.data.type !== 'oie-auth-success') return;
+
+    var next = safeNext(event.data.next || loginNextUrl);
+    if (authPopup) {
+      try { authPopup.close(); } catch (e) {}
+    }
+    stopPopupWatch();
+    window.location.href = next;
+  });
+
+  function applyLoginContext(next) {
+    var title = document.querySelector('[data-login-title]');
+    var sub = document.querySelector('[data-login-sub]');
+    if (!title || !sub) return;
+
+    var value = String(next || '');
+    if (value.indexOf('/downloads/') !== -1) {
+      title.textContent = 'Sign in to download.';
+      sub.textContent = 'One Google account unlocks the macOS and Windows builds. We store your email and nothing else.';
+    } else if (value.indexOf('#downloads') !== -1) {
+      title.textContent = 'Sign in to install.';
+      sub.textContent = 'Unlock the install commands and desktop builds. We store your email and nothing else.';
+    } else {
+      title.textContent = 'Open your studio.';
+      sub.textContent = 'One Google account unlocks the web app, install commands, and desktop downloads. We store your email and nothing else.';
+    }
+  }
 
   function openLoginModal(next) {
     loginNextUrl = next || '/studio/';
+    applyLoginContext(loginNextUrl);
+    clearLoginError();
+    setLoginLoading(false);
+
+    var slot = document.querySelector('[data-google-btn]');
+    var fallback = document.querySelector('[data-google-login]');
+    if (slot) slot.hidden = true;
+    if (fallback) fallback.hidden = false;
+
     if (loginModal && loginModal.showModal) loginModal.showModal();
   }
 
   function closeLoginModal() {
+    setLoginLoading(false);
+    stopPopupWatch();
     if (loginModal) loginModal.close();
   }
 
   if (loginModal) {
     var closeLoginBtn = loginModal.querySelector('[data-close-login]');
-    var googleLoginBtn = loginModal.querySelector('[data-google-login]');
+    var googleFallbackBtn = loginModal.querySelector('[data-google-login]');
 
     if (closeLoginBtn) closeLoginBtn.addEventListener('click', closeLoginModal);
     loginModal.addEventListener('click', function (e) { if (e.target === loginModal) closeLoginModal(); });
+    loginModal.addEventListener('close', function () { setLoginLoading(false); stopPopupWatch(); });
 
-    if (googleLoginBtn) {
-      googleLoginBtn.addEventListener('click', function () {
-        var next = encodeURIComponent(loginNextUrl);
-        window.location.href = '/api/auth/google?next=' + next;
-      });
+    if (googleFallbackBtn) {
+      googleFallbackBtn.addEventListener('click', startGoogleLogin);
     }
   }
 
@@ -264,13 +395,43 @@
     });
   });
 
-  // On load: check session, update nav, handle ?auth=failed
+  // On load: check session, update nav, handle OAuth return errors
   checkSession(function (state) {
     updateNavUser(state);
-    // Show error if OAuth failed
-    if (window.location.search.includes('auth=failed')) {
-      var msg = document.querySelector('[data-auth-error]');
-      if (msg) msg.style.display = 'block';
+
+    var params = new URLSearchParams(window.location.search);
+    var auth = params.get('auth');
+    var nextParam = params.get('next') || '/studio/';
+
+    var cleanAuthUrl = function () {
+      try {
+        var clean = new URL(window.location.href);
+        clean.searchParams.delete('auth');
+        clean.searchParams.delete('next');
+        window.history.replaceState({}, '', clean);
+      } catch (e) {}
+    };
+
+    if (auth === 'required') {
+      openLoginModal(nextParam);
+      cleanAuthUrl();
+      return;
+    }
+
+    if (auth === 'failed' || auth === 'unconfigured') {
+      var message = auth === 'unconfigured'
+        ? 'Google sign-in is not configured on the server yet.'
+        : 'Google sign-in did not finish. Please try again.';
+
+      var banner = document.querySelector('[data-auth-error]');
+      if (banner) {
+        banner.textContent = message;
+        banner.style.display = 'block';
+      }
+
+      openLoginModal(nextParam);
+      showLoginError(message);
+      cleanAuthUrl();
     }
   });
 
