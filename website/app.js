@@ -296,10 +296,10 @@
     var value = String(next || '');
     if (value.indexOf('/downloads/') !== -1) {
       title.textContent = 'Download OpenImageEditor.';
-      sub.textContent = 'Sign in to save your spot — or skip straight to the download. We only store your email, never your files.';
+      sub.textContent = 'Sign in with Google to save your spot — or skip straight to the download.';
     } else {
       title.textContent = 'Open your studio.';
-      sub.textContent = 'Sign in with Google to save your spot — or skip and keep editing. We only store your email, never your files.';
+      sub.textContent = 'Sign in with Google to save your spot — or skip and keep editing.';
     }
   }
 
