@@ -528,26 +528,8 @@ export default {
     if (path === '/api/auth/session') return handleAuthSession(request, env);
     if (path === '/api/auth/logout') return handleAuthLogout(request, env);
 
-    // Server-side gates for the studio entry point and binary downloads.
-    // Client-side button gating is not enough: direct URLs must not bypass it.
-    const isStudioEntry = path === '/studio' || path === '/studio/' || path === '/studio/index.html';
-    const isDownload = /^\/downloads\/[^/]+\.(zip|dmg)$/i.test(path);
-
-    if (isStudioEntry || isDownload) {
-      const email = await getSessionEmail(request, env);
-      if (!email) {
-        const nextPath = isStudioEntry ? '/studio/' : path;
-        const next = encodeURIComponent(nextPath);
-        return new Response(null, {
-          status: 302,
-          headers: {
-            Location: `${url.origin}/?auth=required&next=${next}`,
-            'Cache-Control': 'no-store',
-          },
-        });
-      }
-    }
-
+    // Sign-in is optional. The studio and downloads stay publicly reachable;
+    // the client only offers Google sign-in as a convenience.
     // Everything else → static assets (Cloudflare Assets handles it)
     return env.ASSETS.fetch(request);
   },

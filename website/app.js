@@ -295,14 +295,11 @@
 
     var value = String(next || '');
     if (value.indexOf('/downloads/') !== -1) {
-      title.textContent = 'Sign in to download.';
-      sub.textContent = 'One Google account unlocks the macOS and Windows builds. We store your email and nothing else.';
-    } else if (value.indexOf('#downloads') !== -1) {
-      title.textContent = 'Sign in to install.';
-      sub.textContent = 'Unlock the install commands and desktop builds. We store your email and nothing else.';
+      title.textContent = 'Download OpenImageEditor.';
+      sub.textContent = 'Sign in to save your spot — or skip straight to the download. We only store your email, never your files.';
     } else {
       title.textContent = 'Open your studio.';
-      sub.textContent = 'One Google account unlocks the web app, install commands, and desktop downloads. We store your email and nothing else.';
+      sub.textContent = 'Sign in with Google to save your spot — or skip and keep editing. We only store your email, never your files.';
     }
   }
 
@@ -326,9 +323,20 @@
     if (loginModal) loginModal.close();
   }
 
+  // Absolute same-origin path for the post-login destination.
+  function destination(href) {
+    try { return new URL(href, window.location.href).pathname; }
+    catch (e) { return '/studio/'; }
+  }
+
+  function goTo(next) {
+    window.location.href = safeNext(next);
+  }
+
   if (loginModal) {
     var closeLoginBtn = loginModal.querySelector('[data-close-login]');
     var googleFallbackBtn = loginModal.querySelector('[data-google-login]');
+    var skipLoginBtn = loginModal.querySelector('[data-skip-login]');
 
     if (closeLoginBtn) closeLoginBtn.addEventListener('click', closeLoginModal);
     loginModal.addEventListener('click', function (e) { if (e.target === loginModal) closeLoginModal(); });
@@ -337,53 +345,52 @@
     if (googleFallbackBtn) {
       googleFallbackBtn.addEventListener('click', startGoogleLogin);
     }
+
+    // Skipping is a first-class path, not an escape hatch.
+    if (skipLoginBtn) {
+      skipLoginBtn.addEventListener('click', function () {
+        var next = loginNextUrl;
+        closeLoginModal();
+        goTo(next);
+      });
+    }
   }
 
-  // Gate: "Open Web App" buttons → require login
+  // "Open Web App": signed-in visitors go straight in; everyone else gets the
+  // optional sign-in box and can skip it.
   document.querySelectorAll('[data-open-webapp]').forEach(function (el) {
     el.addEventListener('click', function (e) {
       e.preventDefault();
       checkSession(function (state) {
-        if (state.loggedIn) {
-          window.location.href = './studio/';
-        } else {
-          openLoginModal('/studio/');
-        }
+        if (state.loggedIn) goTo('/studio/');
+        else openLoginModal('/studio/');
       });
     });
   });
 
-  // Gate: download buttons → require login
+  // Downloads: same optional box, and skipping downloads immediately.
   document.querySelectorAll('[data-gated-download]').forEach(function (el) {
     el.addEventListener('click', function (e) {
       e.preventDefault();
       var href = el.getAttribute('data-download-href') || el.getAttribute('href') || '#';
+      var target = destination(href);
       checkSession(function (state) {
-        if (state.loggedIn) {
-          window.location.href = href;
-        } else {
-          openLoginModal(href);
-        }
+        if (state.loggedIn) goTo(target);
+        else openLoginModal(target);
       });
     });
   });
 
-  // Gate: copy install command → require login
+  // Copying an install command never requires an account.
   document.querySelectorAll('[data-gated-copy]').forEach(function (btn) {
     btn.addEventListener('click', function (e) {
       e.preventDefault();
       var val = btn.getAttribute('data-copy-value') || '';
-      checkSession(function (state) {
-        if (state.loggedIn) {
-          if (navigator.clipboard && val) navigator.clipboard.writeText(val).catch(function () {});
-          var orig = btn.textContent;
-          btn.textContent = 'Copied';
-          btn.style.color = 'var(--safe)';
-          setTimeout(function () { btn.textContent = orig; btn.style.color = ''; }, 1400);
-        } else {
-          openLoginModal(window.location.pathname + '#downloads');
-        }
-      });
+      if (navigator.clipboard && val) navigator.clipboard.writeText(val).catch(function () {});
+      var orig = btn.textContent;
+      btn.textContent = 'Copied';
+      btn.style.color = 'var(--safe)';
+      setTimeout(function () { btn.textContent = orig; btn.style.color = ''; }, 1400);
     });
   });
 
