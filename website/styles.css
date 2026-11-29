@@ -641,3 +641,43 @@ dialog.contact-modal { width: 400px; }
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ─── Login Modal ──────────────────────────────────────────────────────────── */
+.login-modal {
+  max-width: 400px;
+  width: calc(100vw - 32px);
+  border-radius: 16px;
+  padding: 0;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  box-shadow: 0 24px 64px rgba(0,0,0,0.28);
+  overflow: hidden;
+}
+.login-modal .modal-head {
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.login-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 28px 24px 32px;
+  gap: 0;
+}
+.login-icon {
+  margin-bottom: 16px;
+}
+.login-google-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 11px 22px;
+  border-radius: 10px;
+  width: 100%;
+  max-width: 260px;
+  justify-content: center;
+  transition: opacity 0.15s;
+}
+.login-google-btn:hover { opacity: 0.85; }
