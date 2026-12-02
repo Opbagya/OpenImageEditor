@@ -727,17 +727,18 @@ export function App() {
     });
   };
 
-  const handleExecuteEdit = async (overridePrompt?: string) => {
+  const handleExecuteEdit = async (overridePrompt?: string, regionsOverride?: EditRegion[]) => {
     setIsRunning(true);
     try {
       const targetProviderId = selectedAgentId ? `agent:${selectedAgentId}` : providersState?.activeProvider || 'google';
       const needsPixelMask = targetProviderId === 'openai';
+      const activeRegions = regionsOverride ?? project.regions;
 
       const { maskDataUrl, annotatedDataUrl } = await generateMaskAndAnnotatedImages({
         baseImageDataUrl: project.baseImageDataUrl,
         width: project.canvasWidth,
         height: project.canvasHeight,
-        regions: project.regions,
+        regions: activeRegions,
         attachments: project.attachments
       });
 
@@ -754,7 +755,7 @@ export function App() {
       ]);
 
       const effectiveQueue: QueuedEdit[] = [...project.queue];
-      for (const r of project.regions) {
+      for (const r of activeRegions) {
         if (r.instruction.trim() && !effectiveQueue.some((q) => q.targetId === r.id)) {
           effectiveQueue.push({ id: `q-${r.id}`, targetId: r.id, targetTag: r.label, kind: 'region', instruction: r.instruction.trim() });
         }
@@ -772,7 +773,7 @@ export function App() {
         maskDataUrl: fastMask,
         annotatedDataUrl: fastAnnotated,
         attachments: fastAttachments,
-        regions: project.regions,
+        regions: activeRegions,
         queue: effectiveQueue
       });
 
@@ -890,20 +891,35 @@ export function App() {
     setProject((p) => ({ ...p, regions: [reg] }));
     setShowDetectedObjects(false);
     setSelectedObjectId(null);
-    await handleExecuteEdit(`Remove the ${obj.label} cleanly and fill the background naturally.`);
+    showToast(`Removing ${obj.label}...`);
+    await handleExecuteEdit(`Remove the ${obj.label} cleanly and fill the background naturally.`, [reg]);
   };
 
   const handleMoveDetectedObject = async (obj: DetectedObject, nextBbox: BBox) => {
-    const reg = objectToRectRegion(obj);
-    setProject((p) => ({ ...p, regions: [reg] }));
+    const srcReg = {
+      ...objectToRectRegion(obj, `Original spot of ${obj.label} — remove it here and reconstruct the background naturally.`),
+      label: `Original ${obj.label} (remove)`
+    };
+    const dstReg = {
+      ...objectToRectRegion(
+        { ...obj, bbox: nextBbox },
+        `Target destination — place and seamlessly blend ${obj.label} right here.`
+      ),
+      id: `reg-obj-dst-${Date.now()}`,
+      label: `Target for ${obj.label} (blend here)`
+    };
+    const moveRegions = [srcReg, dstReg];
+    setProject((p) => ({ ...p, regions: moveRegions }));
     setShowDetectedObjects(false);
     setSelectedObjectId(null);
     const fromX = Math.round((obj.bbox.x + obj.bbox.w / 2) * 100);
     const fromY = Math.round((obj.bbox.y + obj.bbox.h / 2) * 100);
     const toX = Math.round((nextBbox.x + nextBbox.w / 2) * 100);
     const toY = Math.round((nextBbox.y + nextBbox.h / 2) * 100);
+    showToast(`Blending ${obj.label} into new spot...`);
     await handleExecuteEdit(
-      `Move the ${obj.label} from position (${fromX}%, ${fromY}%) to (${toX}%, ${toY}%) and seamlessly blend it into the new spot so it looks 100% natural there — matching local lighting, ground/surface contact shadows, realistic scale, perspective, and depth of field. Cleanly reconstruct and fill its original spot to match the surrounding background.`
+      `Move the ${obj.label} from Selection #1 (center ${fromX}%, ${fromY}%) to Selection #2 (center ${toX}%, ${toY}%) and seamlessly blend it into Selection #2 so it looks 100% natural there — matching local lighting, ground/snow contact shadows, realistic scale, perspective, and depth of field. Cleanly remove it from Selection #1 and reconstruct the background behind it.`,
+      moveRegions
     );
   };
 

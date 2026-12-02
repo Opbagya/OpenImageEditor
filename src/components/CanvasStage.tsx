@@ -1354,6 +1354,24 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     }}
                     className="absolute cursor-grab active:cursor-grabbing select-none"
                   >
+                    {/* Live zero-RAM pixel preview of the dragged object while moving */}
+                    {hasMoved && baseImageDataUrl && (
+                      <div className="absolute inset-0 rounded-2xl overflow-hidden opacity-85 shadow-2xl pointer-events-none">
+                        <img
+                          src={baseImageDataUrl}
+                          alt=""
+                          draggable={false}
+                          style={{
+                            position: 'absolute',
+                            maxWidth: 'none',
+                            width: `${(1 / Math.max(0.01, obj.bbox.w)) * 100}%`,
+                            height: `${(1 / Math.max(0.01, obj.bbox.h)) * 100}%`,
+                            left: `${-(obj.bbox.x / Math.max(0.01, obj.bbox.w)) * 100}%`,
+                            top: `${-(obj.bbox.y / Math.max(0.01, obj.bbox.h)) * 100}%`
+                          }}
+                        />
+                      </div>
+                    )}
                     {/* Flowing medium-width glowing contour outline hugging the element */}
                     <svg
                       viewBox="0 0 100 100"
