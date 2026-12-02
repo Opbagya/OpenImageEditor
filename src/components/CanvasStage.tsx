@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { PinterestLogo, GoogleLogo, PexelsLogo } from './OnlineSearchModal';
 import {
   Circle,
   Edit3,
@@ -100,6 +101,9 @@ interface CanvasStageProps {
   onEditDetectedObject?: (obj: DetectedObject) => void;
   onRemoveDetectedObject?: (obj: DetectedObject) => void;
   onMoveDetectedObject?: (obj: DetectedObject, nextBbox: BBox) => void;
+  onOpenFontSearch?: (source: 'pinterest' | 'google' | 'pexels', onPicked: (dataUrl: string, name: string) => void) => void;
+  onRenderStyledText?: (opts: { text: string; x: number; y: number; fontRefDataUrl: string; fontRefName: string }) => void;
+  onResolveFontDropUrl?: (url: string) => Promise<string | null>;
 }
 
 const TOOLS: { id: ToolMode; label: string; shortcut: string; icon: React.ComponentType<{ className?: string }> }[] = [
@@ -174,7 +178,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onSelectObject,
   onEditDetectedObject,
   onRemoveDetectedObject,
-  onMoveDetectedObject
+  onMoveDetectedObject,
+  onOpenFontSearch,
+  onRenderStyledText,
+  onResolveFontDropUrl
 }) => {
   const frameRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -238,17 +245,66 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     | { mode: 'edit'; id: string; x: number; y: number; value: string }
     | null
   >(null);
+  const [fontStyleRef, setFontStyleRef] = useState<{ dataUrl: string; name: string } | null>(null);
+  const [fontDropOver, setFontDropOver] = useState(false);
+  const fontFileInputRef = useRef<HTMLInputElement | null>(null);
   const [comparePos, setComparePos] = useState(50);
   const [overlayCursor, setOverlayCursor] = useState<{ x: number; y: number } | null>(null);
   const [overlayStroke, setOverlayStroke] = useState<{ points: { x: number; y: number }[]; sizeNormalized: number } | null>(null);
   const [overlayBoxStart, setOverlayBoxStart] = useState<{ x: number; y: number } | null>(null);
   const [overlayBoxCurr, setOverlayBoxCurr] = useState<{ x: number; y: number } | null>(null);
 
+  const readFontFileAsDataUrl = (file: File) => {
+    if (!file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setFontStyleRef({ dataUrl: reader.result, name: file.name || 'font-style.png' });
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleFontPopoverDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setFontDropOver(false);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      readFontFileAsDataUrl(e.dataTransfer.files[0]);
+      return;
+    }
+    const droppedUrl = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '';
+    const html = e.dataTransfer.getData('text/html') || '';
+    const srcMatch = html.match(/<img[^>]+src=["']([^"']+)["']/i);
+    const candidate = (srcMatch?.[1] || droppedUrl).trim();
+    if (candidate && (/^https?:\/\//i.test(candidate) || candidate.startsWith('data:image/'))) {
+      if (candidate.startsWith('data:image/')) {
+        setFontStyleRef({ dataUrl: candidate, name: 'Font Style' });
+      } else if (onResolveFontDropUrl) {
+        const resolved = await onResolveFontDropUrl(candidate);
+        if (resolved) setFontStyleRef({ dataUrl: resolved, name: 'Font Style' });
+      }
+    }
+  };
+
   const commitTextDraft = () => {
     if (!textDraft) return;
     const trimmed = textDraft.value.trim();
     if (!trimmed) {
       setTextDraft(null);
+      setFontStyleRef(null);
+      return;
+    }
+    if (textDraft.mode === 'add' && fontStyleRef && onRenderStyledText) {
+      onRenderStyledText({
+        text: trimmed,
+        x: textDraft.x,
+        y: textDraft.y,
+        fontRefDataUrl: fontStyleRef.dataUrl,
+        fontRefName: fontStyleRef.name
+      });
+      setTextDraft(null);
+      setFontStyleRef(null);
       return;
     }
     if (textDraft.mode === 'add') {
@@ -266,6 +322,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       onUpdateTextLayer(textDraft.id, { text: trimmed });
     }
     setTextDraft(null);
+    setFontStyleRef(null);
   };
   const [dragOver, setDragOver] = useState(false);
 
@@ -1470,16 +1527,41 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             {textDraft && (
               <div
                 data-overlay-interactive="true"
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setFontDropOver(true);
+                }}
+                onDragLeave={(e) => {
+                  e.stopPropagation();
+                  setFontDropOver(false);
+                }}
+                onDrop={handleFontPopoverDrop}
                 style={{
                   left: `${Math.min(78, Math.max(22, textDraft.x * 100))}%`,
                   top: `${Math.min(92, textDraft.y * 100 + 4)}%`,
                   transform: `translateX(-50%) scale(${1 / Math.max(0.25, zoom)})`,
                   transformOrigin: 'top center'
                 }}
-                className="hidden md:block absolute z-30 w-[340px] max-w-[92vw]"
+                className="hidden md:block absolute z-30 w-[370px] max-w-[92vw]"
               >
                 <div className="w-3 h-3 bg-[#242527] border-l border-t border-white/15 rotate-45 mx-auto -mb-1.5" />
-                <div className="rounded-2xl bg-[#242527]/95 backdrop-blur-xl border border-white/15 shadow-xl p-2.5 space-y-2">
+                <div
+                  className={`rounded-2xl bg-[#242527]/95 backdrop-blur-xl border shadow-xl p-2.5 space-y-2 transition ${
+                    fontDropOver ? 'border-[#7baaf7] ring-2 ring-[#7baaf7]/30' : 'border-white/15'
+                  }`}
+                >
+                  <input
+                    ref={fontFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) readFontFileAsDataUrl(f);
+                      e.target.value = '';
+                    }}
+                  />
                   <div className="flex items-center justify-between gap-2 px-1">
                     <span className="text-[11px] font-semibold text-[#9dc0fa]">
                       {textDraft.mode === 'add' ? 'Add text' : 'Edit text'}
@@ -1491,6 +1573,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                           onClick={() => {
                             onDeleteTextLayer(textDraft.id);
                             setTextDraft(null);
+                            setFontStyleRef(null);
                           }}
                           data-tooltip="Delete text"
                           aria-label="Delete text"
@@ -1501,7 +1584,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       )}
                       <button
                         type="button"
-                        onClick={() => setTextDraft(null)}
+                        onClick={() => {
+                          setTextDraft(null);
+                          setFontStyleRef(null);
+                        }}
                         aria-label="Cancel text"
                         className="p-1 rounded-lg hover:bg-white/10 text-white/60 hover:text-white"
                       >
@@ -1509,21 +1595,56 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       </button>
                     </div>
                   </div>
+
+                  {fontStyleRef && (
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-black/35 border border-[#7baaf7]/35 px-2 py-1.5">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <img
+                          src={fontStyleRef.dataUrl}
+                          alt="Font style reference"
+                          className="w-8 h-8 rounded-lg object-cover border border-white/15 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-medium text-[#9dc0fa] truncate">Font style matched</div>
+                          <div className="text-[10px] text-white/50 truncate">{fontStyleRef.name}</div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setFontStyleRef(null)}
+                        aria-label="Remove style reference"
+                        className="p-1 rounded-lg hover:bg-white/10 text-white/50 hover:text-white shrink-0"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
+
                   <div className="flex items-center gap-2">
                     <input
                       type="text"
                       autoFocus
                       value={textDraft.value}
                       onChange={(e) => setTextDraft({ ...textDraft, value: e.target.value })}
+                      onPaste={(e) => {
+                        const items = Array.from(e.clipboardData?.items || []);
+                        const imgItem = items.find((it) => it.type.startsWith('image/'));
+                        const file = imgItem?.getAsFile();
+                        if (file) {
+                          e.preventDefault();
+                          readFontFileAsDataUrl(file);
+                        }
+                      }}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
                           commitTextDraft();
                         } else if (e.key === 'Escape') {
                           setTextDraft(null);
+                          setFontStyleRef(null);
                         }
                       }}
-                      placeholder="Type text to place on image..."
+                      placeholder={fontStyleRef ? 'Type your words in this font style...' : 'Type text to place on image...'}
                       className="flex-1 min-w-0 bg-transparent text-xs text-white placeholder:text-white/40 outline-none px-1.5"
                     />
                     <button
@@ -1532,9 +1653,63 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       onClick={commitTextDraft}
                       className="px-3 py-1.5 rounded-full bg-[#7baaf7] hover:bg-[#93baf9] disabled:opacity-35 text-xs font-semibold text-[#0d1117] shrink-0 transition"
                     >
-                      {textDraft.mode === 'add' ? 'Add' : 'Save'}
+                      {textDraft.mode === 'add' ? (fontStyleRef ? 'Render Style' : 'Add') : 'Save'}
                     </button>
                   </div>
+
+                  {textDraft.mode === 'add' && (
+                    <div className="pt-1.5 border-t border-white/10 space-y-1.5">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenFontSearch?.('pinterest', (dataUrl, name) => setFontStyleRef({ dataUrl, name }))
+                            }
+                            data-tooltip="Find font style on Pinterest"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] text-white/85 transition"
+                          >
+                            <PinterestLogo className="w-3.5 h-3.5" />
+                            <span>Pinterest</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenFontSearch?.('google', (dataUrl, name) => setFontStyleRef({ dataUrl, name }))
+                            }
+                            data-tooltip="Find font style on Google Images"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] text-white/85 transition"
+                          >
+                            <GoogleLogo className="w-3.5 h-3.5" />
+                            <span>Google</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenFontSearch?.('pexels', (dataUrl, name) => setFontStyleRef({ dataUrl, name }))
+                            }
+                            data-tooltip="Find font style on Pexels"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] text-white/85 transition"
+                          >
+                            <PexelsLogo className="w-3.5 h-3.5" />
+                            <span>Pexels</span>
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => fontFileInputRef.current?.click()}
+                          data-tooltip="Attach font screenshot"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] text-white/80 transition"
+                        >
+                          <ImagePlus className="w-3 h-3" />
+                          <span>Attach</span>
+                        </button>
+                      </div>
+                      <p className="text-[10.5px] leading-snug text-white/50 px-0.5">
+                        Tip: Saw a font or text style on Pinterest, Google Images, or Pexels? Search above or drag/attach its image here — we&apos;ll write your words in that exact style right here.
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -1675,6 +1850,16 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       {baseImageDataUrl && textDraft && (
         <div
           data-overlay-interactive="true"
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setFontDropOver(true);
+          }}
+          onDragLeave={(e) => {
+            e.stopPropagation();
+            setFontDropOver(false);
+          }}
+          onDrop={handleFontPopoverDrop}
           className="md:hidden w-full px-3 pb-2 z-30"
         >
           <div className="rounded-2xl bg-[#242527] border border-[#7baaf7]/40 p-2.5 shadow-xl space-y-2">
@@ -1684,13 +1869,31 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               </span>
               <button
                 type="button"
-                onClick={() => setTextDraft(null)}
+                onClick={() => {
+                  setTextDraft(null);
+                  setFontStyleRef(null);
+                }}
                 aria-label="Cancel text"
                 className="p-1 rounded-lg text-white/65 hover:text-white"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
+            {fontStyleRef && (
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-black/35 border border-[#7baaf7]/35 px-2 py-1.5">
+                <div className="flex items-center gap-2 min-w-0">
+                  <img src={fontStyleRef.dataUrl} alt="Font style" className="w-7 h-7 rounded object-cover shrink-0" />
+                  <span className="text-[11px] text-[#9dc0fa] truncate">Font style: {fontStyleRef.name}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFontStyleRef(null)}
+                  className="p-1 text-white/50 hover:text-white"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            )}
             <div className="flex items-center gap-2">
               <input
                 type="text"
@@ -1703,7 +1906,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     commitTextDraft();
                   }
                 }}
-                placeholder="Type text to place on image..."
+                placeholder={fontStyleRef ? 'Type your words in this font style...' : 'Type text to place on image...'}
                 className="flex-1 min-w-0 bg-black/30 rounded-xl px-2.5 py-2 text-xs text-white outline-none"
               />
               <button
@@ -1712,9 +1915,50 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 onClick={commitTextDraft}
                 className="px-3 py-2 rounded-xl bg-[#7baaf7] disabled:opacity-40 text-xs font-semibold text-[#0d1117] shrink-0"
               >
-                {textDraft.mode === 'add' ? 'Add' : 'Save'}
+                {textDraft.mode === 'add' ? (fontStyleRef ? 'Render' : 'Add') : 'Save'}
               </button>
             </div>
+            {textDraft.mode === 'add' && (
+              <div className="pt-1.5 border-t border-white/10 space-y-1.5">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => onOpenFontSearch?.('pinterest', (dataUrl, name) => setFontStyleRef({ dataUrl, name }))}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/[0.06] border border-white/10 text-[11px] text-white/85"
+                  >
+                    <PinterestLogo className="w-3.5 h-3.5" />
+                    <span>Pinterest</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenFontSearch?.('google', (dataUrl, name) => setFontStyleRef({ dataUrl, name }))}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/[0.06] border border-white/10 text-[11px] text-white/85"
+                  >
+                    <GoogleLogo className="w-3.5 h-3.5" />
+                    <span>Google</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenFontSearch?.('pexels', (dataUrl, name) => setFontStyleRef({ dataUrl, name }))}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/[0.06] border border-white/10 text-[11px] text-white/85"
+                  >
+                    <PexelsLogo className="w-3.5 h-3.5" />
+                    <span>Pexels</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fontFileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/[0.06] border border-white/10 text-[11px] text-white/80"
+                  >
+                    <ImagePlus className="w-3 h-3" />
+                    <span>Attach</span>
+                  </button>
+                </div>
+                <p className="text-[10px] leading-snug text-white/50">
+                  Tip: Saw a font style on Pinterest, Google Images, or Pexels? Search above or attach its image here — we&apos;ll write your words in that exact style.
+                </p>
+              </div>
+            )}
           </div>
         </div>
       )}

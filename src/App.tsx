@@ -107,6 +107,7 @@ export function App() {
   const [showDetectedObjects, setShowDetectedObjects] = useState(false);
   const [isScanningObjects, setIsScanningObjects] = useState(false);
   const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
+  const fontPickCallbackRef = useRef<((dataUrl: string, name: string) => void) | null>(null);
   const detectedCacheRef = useRef<Map<string, DetectedObject[]>>(new Map());
   const [exportOpen, setExportOpen] = useState(false);
   const [onlineSearchOpen, setOnlineSearchOpen] = useState(false);
@@ -294,6 +295,129 @@ export function App() {
       }
     } catch (e) {
       showToast((e as Error).message, 'error');
+    }
+  };
+
+  const resolveWebImageToDataUrl = async (url: string): Promise<string | null> => {
+    if (url.startsWith('data:image/')) return url;
+    if (serverAvailable) {
+      try {
+        const res = await fetch('/api/proxy-image', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.dataUrl) return data.dataUrl;
+        }
+      } catch {
+        // fall through
+      }
+    }
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.referrerPolicy = 'no-referrer';
+      img.onload = () => {
+        try {
+          const c = document.createElement('canvas');
+          c.width = img.naturalWidth || 768;
+          c.height = img.naturalHeight || 768;
+          const ctx = c.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(img, 0, 0);
+            return resolve(c.toDataURL('image/jpeg', 0.9));
+          }
+        } catch {
+          // tainted
+        }
+        resolve(null);
+      };
+      img.onerror = () => resolve(null);
+      img.src = url;
+    });
+  };
+
+  const handleRenderStyledText = async ({
+    text,
+    x,
+    y,
+    fontRefDataUrl,
+    fontRefName
+  }: {
+    text: string;
+    x: number;
+    y: number;
+    fontRefDataUrl: string;
+    fontRefName: string;
+  }) => {
+    if (!project.baseImageDataUrl) return;
+    setIsRunning(true);
+    try {
+      const targetProviderId = selectedAgentId ? `agent:${selectedAgentId}` : providersState?.activeProvider || 'google';
+      const [fastBase, fastFontRef] = await Promise.all([
+        compressForAi(project.baseImageDataUrl, 1280, 'image/jpeg', 0.86),
+        compressForAi(fontRefDataUrl, 768, 'image/jpeg', 0.85)
+      ]);
+      const px = Math.round(x * 100);
+      const py = Math.round(y * 100);
+      const ny = Math.round(y * 1000);
+      const nx = Math.round(x * 1000);
+      const stylePrompt =
+        `Place and render the exact text "${text}" onto the base image centered near x=${px}%, y=${py}% (normalized point=[${ny}, ${nx}] in 0..1000). ` +
+        `Match the EXACT typography, font style, lettering shape, colors, texture, stroke/outline, glow/shadow, and graphic aesthetic shown in @fontref. ` +
+        `Do NOT copy any unrelated background or other words from @fontref — render ONLY the user's words "${text}" seamlessly onto the base image at that spot, while keeping all faces and unedited regions 100% unchanged.`;
+
+      const res = await runAiEdit(serverAvailable, {
+        providerId: targetProviderId,
+        prompt: stylePrompt,
+        baseImageDataUrl: fastBase || project.baseImageDataUrl,
+        attachments: [
+          {
+            id: `fontref-${Date.now()}`,
+            tag: '@fontref',
+            name: fontRefName || 'font-style',
+            dataUrl: fastFontRef || fontRefDataUrl,
+            width: 768,
+            height: 768,
+            x,
+            y,
+            w: 0.3,
+            h: 0.15,
+            mode: 'reference',
+            opacity: 1,
+            instruction: `Use the exact font & lettering style of @fontref to write "${text}".`
+          }
+        ],
+        regions: [],
+        queue: []
+      });
+
+      if (res.images?.length > 0) {
+        setVariants(res.images);
+        const first = res.images[0];
+        const img = new Image();
+        img.onload = () => {
+          setProject((prev) => ({
+            ...commitVersion(
+              first,
+              img.naturalWidth || prev.canvasWidth,
+              img.naturalHeight || prev.canvasHeight,
+              `Text: "${text.slice(0, 26)}"`,
+              `${res.provider} (${res.model})`,
+              prev
+            )
+          }));
+        };
+        img.src = first;
+      } else if (res.textReply) {
+        showToast(res.textReply.slice(0, 140));
+      }
+    } catch (e) {
+      showToast((e as Error).message, 'error');
+    } finally {
+      setIsRunning(false);
     }
   };
 
@@ -931,6 +1055,26 @@ export function App() {
             onEditDetectedObject={handleEditDetectedObject}
             onRemoveDetectedObject={handleRemoveDetectedObject}
             onMoveDetectedObject={handleMoveDetectedObject}
+            onOpenFontSearch={(src, onPicked) => {
+              fontPickCallbackRef.current = onPicked;
+              setOnlineSearchSource(src);
+              const popup = openFloatingTab(src);
+              const brandName = src === 'pinterest' ? 'Pinterest' : src === 'google' ? 'Google Images' : 'Pexels';
+              if (!popup || popup.closed || typeof popup.closed === 'undefined') {
+                setOnlineSearchOpen(true);
+                showToast(`Pick or drag a font style image from ${brandName}`, 'info');
+              } else {
+                showToast(`Opened ${brandName}! Drag or copy-paste any font image right into the Text box.`, 'info');
+              }
+            }}
+            onResolveFontDropUrl={async (url) => {
+              const dataUrl = await resolveWebImageToDataUrl(url);
+              if (!dataUrl) {
+                showToast('Site blocked direct drag — right-click "Copy image" and paste (Cmd/Ctrl+V) in the Text box!', 'error');
+              }
+              return dataUrl;
+            }}
+            onRenderStyledText={handleRenderStyledText}
             activeTool={activeTool}
             onSelectTool={setActiveTool}
             adjustments={project.adjustments}
@@ -1223,8 +1367,21 @@ export function App() {
       <OnlineSearchModal
         open={onlineSearchOpen}
         initialSource={onlineSearchSource}
-        onClose={() => setOnlineSearchOpen(false)}
-        onSelectImage={(url, asBase) => handleAttachFromUrl(url, asBase)}
+        onClose={() => {
+          setOnlineSearchOpen(false);
+          fontPickCallbackRef.current = null;
+        }}
+        onSelectImage={async (url, asBase) => {
+          if (fontPickCallbackRef.current) {
+            const cb = fontPickCallbackRef.current;
+            fontPickCallbackRef.current = null;
+            const dataUrl = await resolveWebImageToDataUrl(url);
+            if (dataUrl) cb(dataUrl, 'Font Style');
+            setOnlineSearchOpen(false);
+            return;
+          }
+          handleAttachFromUrl(url, asBase);
+        }}
       />
 
       {/* Optional 1-Click Install Banner (only shown on ?install=1 before install/dismiss) */}
