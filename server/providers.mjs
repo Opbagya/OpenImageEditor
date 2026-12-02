@@ -363,8 +363,9 @@ export async function runImageEditJob(payload) {
 }
 
 const DETECT_PROMPT =
-  'Detect up to 7 distinct foreground/subject elements in this image (e.g., sunglasses, scarf, jacket, face, car, watch, hat — never a whole-image or background box). ' +
-  'For each element, return ONLY a JSON object with "label" (1-3 words) and "box_2d" (tight [ymin, xmin, ymax, xmax] integers 0..1000). ' +
+  'Detect ONLY up to 5 separate, distinct top-level subjects or objects in this image (e.g., person/man/woman, snow leopard, dog, car, building — never a whole-image background box). ' +
+  'NEVER detect sub-parts, clothing, or accessories inside an already-detected person (do NOT return face, hair, sunglasses, glasses, scarf, jacket, shirt, hat, or watch). ' +
+  'For each distinct subject, return ONLY a JSON object with "label" (1-3 words) and "box_2d" (tight [ymin, xmin, ymax, xmax] integers 0..1000). ' +
   'Return ONLY a JSON array.';
 
 function parseDetectedObjectsServer(rawText) {

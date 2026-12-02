@@ -903,7 +903,7 @@ export function App() {
     const toX = Math.round((nextBbox.x + nextBbox.w / 2) * 100);
     const toY = Math.round((nextBbox.y + nextBbox.h / 2) * 100);
     await handleExecuteEdit(
-      `Move the ${obj.label} from position (${fromX}%, ${fromY}%) to (${toX}%, ${toY}%) and cleanly fill its original spot to match the surrounding background.`
+      `Move the ${obj.label} from position (${fromX}%, ${fromY}%) to (${toX}%, ${toY}%) and seamlessly blend it into the new spot so it looks 100% natural there — matching local lighting, ground/surface contact shadows, realistic scale, perspective, and depth of field. Cleanly reconstruct and fill its original spot to match the surrounding background.`
     );
   };
 
@@ -953,8 +953,15 @@ export function App() {
     : providersState?.activeProvider === 'custom'
       ? Boolean(providersState?.customKey?.configured && providersState?.customKey?.enabled)
       : Boolean(activeProviderMeta?.configured);
-  const previousVersion =
-    project.historyIndex > 0 ? project.history[project.historyIndex - 1]?.dataUrl : project.history[0]?.dataUrl || null;
+  const previousVersion = (() => {
+    const isTransformOnly = (label?: string) =>
+      /^(rotate90|flipH|flipV|rotate_cw|rotate_ccw|rotate_180|flip_h|flip_v)$/i.test(String(label || '').trim());
+    for (let i = project.historyIndex - 1; i >= 0; i--) {
+      const entry = project.history[i];
+      if (entry && !isTransformOnly(entry.label)) return entry.dataUrl;
+    }
+    return project.history[0]?.dataUrl || null;
+  })();
 
   return (
     <div className="h-[100dvh] w-screen flex flex-col bg-[#131314] text-[#e3e3e3] overflow-hidden">

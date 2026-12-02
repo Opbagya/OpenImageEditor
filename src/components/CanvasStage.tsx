@@ -159,7 +159,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onDeleteTextLayer,
   svgOverlays,
   onQueueItem,
-  onRunSingleEdit,
+  onRunSingleEdit: _onRunSingleEdit,
   compareMode,
   cropRect,
   onChangeCropRect,
@@ -1437,7 +1437,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                               className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#7baaf7] hover:bg-[#93baf9] text-[#0d1117] text-[11px] font-semibold"
                             >
                               <Move className="w-3 h-3" />
-                              <span>Apply Move</span>
+                              <span>Blend Here</span>
                             </button>
                             <button
                               type="button"
@@ -1824,20 +1824,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         onSelectAttachment(null);
                         onSelectRegion(null);
                       }}
-                      className="px-3 py-1.5 rounded-full bg-white/[0.12] hover:bg-white/[0.2] disabled:opacity-35 text-xs font-medium text-white shrink-0 transition"
+                      className="px-3.5 py-1.5 rounded-full bg-[#7baaf7] hover:bg-[#93baf9] disabled:opacity-35 text-xs font-semibold text-[#0d1117] shrink-0 transition"
                     >
                       Add
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!popoverInput.trim()}
-                      onClick={() => {
-                        onRunSingleEdit(`${activeTarget.tag}: ${popoverInput.trim()}`, activeTarget.tag);
-                        setPopoverInput('');
-                      }}
-                      className="px-3 py-1.5 rounded-full bg-[#7baaf7] hover:bg-[#93baf9] disabled:opacity-35 text-xs font-semibold text-[#0d1117] shrink-0 transition"
-                    >
-                      Go
                     </button>
                   </div>
                 </div>
