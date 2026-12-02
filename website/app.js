@@ -168,8 +168,10 @@
       var email = userChip.querySelector('[data-user-email]');
       if (avatar) {
         if (state.picture) {
-          avatar.innerHTML = '<img src="' + state.picture + '" alt="' + state.name + '" width="22" height="22" style="border-radius:50%;object-fit:cover;">';
+          avatar.style.background = 'transparent';
+          avatar.innerHTML = '<img src="' + state.picture + '" alt="' + state.name + '" width="26" height="26" style="width:26px;height:26px;border-radius:50%;object-fit:cover;display:block;">';
         } else {
+          avatar.style.background = 'var(--accent)';
           avatar.textContent = (state.email[0] || '?').toUpperCase();
         }
       }

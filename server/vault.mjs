@@ -14,7 +14,7 @@ export const PROVIDER_CATALOG = [
     keyLabel: 'Get Gemini Key',
     docsUrl: 'https://ai.google.dev/gemini-api/docs/image-generation',
     envVars: ['GEMINI_API_KEY', 'GOOGLE_API_KEY'],
-    defaultModel: 'gemini-3.1-flash-image',
+    defaultModel: 'auto',
     models: ['gemini-3.1-flash-image', 'gemini-3-pro-image', 'gemini-3.1-flash-lite-image', 'gemini-2.5-flash-image'],
     capabilities: ['generate', 'edit', 'inpaint', 'text-edit', 'vision']
   },
@@ -28,7 +28,7 @@ export const PROVIDER_CATALOG = [
     keyLabel: 'Get OpenAI Key',
     docsUrl: 'https://platform.openai.com/docs/guides/image-generation',
     envVars: ['OPENAI_API_KEY'],
-    defaultModel: 'gpt-image-2.6-flare',
+    defaultModel: 'auto',
     models: ['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst', 'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst'],
     capabilities: ['generate', 'edit', 'inpaint', 'vision']
   },
@@ -42,7 +42,7 @@ export const PROVIDER_CATALOG = [
     keyLabel: 'Get Claude Key',
     docsUrl: 'https://docs.anthropic.com/en/docs/build-with-claude/vision',
     envVars: ['ANTHROPIC_API_KEY'],
-    defaultModel: 'claude-sonnet-4-20250514',
+    defaultModel: 'auto',
     models: ['claude-sonnet-4-20250514', 'claude-3-7-sonnet-latest', 'claude-3-5-haiku-latest'],
     capabilities: ['vision', 'svg', 'plan']
   }

@@ -36,6 +36,7 @@ for (const item of sharedItems) {
 }
 await cp(join(root, 'start-mac-linux.command'), join(macAppDir, 'Resources', 'start-mac-linux.command'));
 await cp(join(root, 'resources', 'AppIcon.icns'), join(macAppDir, 'Resources', 'AppIcon.icns'));
+await cp(join(root, 'resources', 'AppIcon.ico'), join(tmpDir, 'win', 'AppIcon.ico'));
 
 const plist = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

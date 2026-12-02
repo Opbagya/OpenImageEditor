@@ -16,13 +16,27 @@ Expand-Archive -Path $ZipPath -DestinationPath $InstallDir -Force
 Remove-Item -Path $ZipPath -Force -ErrorAction SilentlyContinue
 
 $Desktop = [Environment]::GetFolderPath("Desktop")
-$ShortcutPath = Join-Path $Desktop "OpenImageEditor.lnk"
+$StartMenu = Join-Path ([Environment]::GetFolderPath("Programs")) "OpenImageEditor.lnk"
+$IconPath = Join-Path $InstallDir "AppIcon.ico"
 $WshShell = New-Object -ComObject WScript.Shell
-$Shortcut = $WshShell.CreateShortcut($ShortcutPath)
-$Shortcut.TargetPath = Join-Path $InstallDir "start-windows.bat"
-$Shortcut.WorkingDirectory = $InstallDir
-$Shortcut.Save()
+
+foreach ($ShortcutPath in @((Join-Path $Desktop "OpenImageEditor.lnk"), $StartMenu)) {
+  $Shortcut = $WshShell.CreateShortcut($ShortcutPath)
+  $Shortcut.TargetPath = Join-Path $InstallDir "start-windows.bat"
+  $Shortcut.WorkingDirectory = $InstallDir
+  if (Test-Path $IconPath) {
+    $Shortcut.IconLocation = "$IconPath,0"
+  }
+  $Shortcut.Save()
+}
+
+# Auto-connect local Coding Agents (Antigravity, Claude Code, Codex, OpenCode)
+$NodeCmd = Get-Command node -ErrorAction SilentlyContinue
+if ($NodeCmd) {
+  Write-Host "Connecting local Coding Agents..."
+  & $NodeCmd.Source (Join-Path $InstallDir "bin\openimageeditor.mjs") install-skill 2>$null | Out-Null
+}
 
 Write-Host "Launching OpenImageEditor..."
 Start-Process -FilePath (Join-Path $InstallDir "start-windows.bat") -WorkingDirectory $InstallDir
-Write-Host "Done! Shortcut added to your Desktop."
+Write-Host "Done! Shortcut with icon added to Desktop & Start Menu."

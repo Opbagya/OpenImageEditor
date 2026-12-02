@@ -590,6 +590,9 @@ export function App() {
   const handleExecuteEdit = async (overridePrompt?: string) => {
     setIsRunning(true);
     try {
+      const targetProviderId = selectedAgentId ? `agent:${selectedAgentId}` : providersState?.activeProvider || 'google';
+      const needsPixelMask = targetProviderId === 'openai';
+
       const { maskDataUrl, annotatedDataUrl } = await generateMaskAndAnnotatedImages({
         baseImageDataUrl: project.baseImageDataUrl,
         width: project.canvasWidth,
@@ -598,10 +601,16 @@ export function App() {
         attachments: project.attachments
       });
 
-      const [fastBase, fastAnnotated, fastMask] = await Promise.all([
-        compressForAi(project.baseImageDataUrl, 1536, 'image/jpeg', 0.88),
-        compressForAi(annotatedDataUrl, 1280, 'image/jpeg', 0.85),
-        compressForAi(maskDataUrl, 1024, 'image/png')
+      const [fastBase, fastAnnotated, fastMask, fastAttachments] = await Promise.all([
+        compressForAi(project.baseImageDataUrl, 1280, 'image/jpeg', 0.86),
+        compressForAi(annotatedDataUrl, 768, 'image/jpeg', 0.78),
+        needsPixelMask ? compressForAi(maskDataUrl, 1024, 'image/png') : Promise.resolve(null),
+        Promise.all(
+          project.attachments.map(async (a) => ({
+            ...a,
+            dataUrl: (await compressForAi(a.dataUrl, 1024, 'image/jpeg', 0.85)) || a.dataUrl
+          }))
+        )
       ]);
 
       const effectiveQueue: QueuedEdit[] = [...project.queue];
@@ -617,12 +626,12 @@ export function App() {
       }
 
       const res = await runAiEdit(serverAvailable, {
-        providerId: selectedAgentId ? `agent:${selectedAgentId}` : providersState?.activeProvider || 'google',
+        providerId: targetProviderId,
         prompt: overridePrompt ?? prompt,
         baseImageDataUrl: fastBase || project.baseImageDataUrl,
         maskDataUrl: fastMask,
         annotatedDataUrl: fastAnnotated,
-        attachments: project.attachments,
+        attachments: fastAttachments,
         regions: project.regions,
         queue: effectiveQueue
       });

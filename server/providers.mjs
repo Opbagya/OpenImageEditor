@@ -43,11 +43,14 @@ function buildCompositePrompt({ prompt, style, attachments = [], regions = [], q
   }
 
   if (regions.length > 0) {
-    const regionLines = regions.map(
-      (r, idx) =>
-        `- Selection #${idx + 1} (${r.tool}, label: ${r.label || `Region ${idx + 1}`}): bounds x=${Math.round(r.bbox.x * 100)}%, y=${Math.round(r.bbox.y * 100)}%, w=${Math.round(r.bbox.w * 100)}%, h=${Math.round(r.bbox.h * 100)}%${r.instruction ? ` — requested edit: "${r.instruction}"` : ''}`
-    );
-    sections.push(`Highlighted areas:\n${regionLines.join('\n')}`);
+    const regionLines = regions.map((r, idx) => {
+      const ymin = Math.round(r.bbox.y * 1000);
+      const xmin = Math.round(r.bbox.x * 1000);
+      const ymax = Math.round((r.bbox.y + r.bbox.h) * 1000);
+      const xmax = Math.round((r.bbox.x + r.bbox.w) * 1000);
+      return `- Selection #${idx + 1} (${r.tool}, label: ${r.label || `Region ${idx + 1}`}): box_2d=[${ymin}, ${xmin}, ${ymax}, ${xmax}] (x=${Math.round(r.bbox.x * 100)}%, y=${Math.round(r.bbox.y * 100)}%, w=${Math.round(r.bbox.w * 100)}%, h=${Math.round(r.bbox.h * 100)}%)${r.instruction ? ` — requested edit: "${r.instruction}"` : ''}`;
+    });
+    sections.push(`Highlighted areas (normalized 0..1000 [ymin, xmin, ymax, xmax]):\n${regionLines.join('\n')}`);
   }
 
   if (queue.length > 0) {
@@ -61,13 +64,38 @@ function buildCompositePrompt({ prompt, style, attachments = [], regions = [], q
   return sections.join('\n\n');
 }
 
-async function getConfigFor(providerId) {
+function resolveAutoModel(providerId, configuredModel, payload = {}) {
+  if (configuredModel && configuredModel !== 'auto') return configuredModel;
+  const attCount = Array.isArray(payload.attachments) ? payload.attachments.length : 0;
+  const regCount = Array.isArray(payload.regions) ? payload.regions.length : 0;
+  const qCount = Array.isArray(payload.queue) ? payload.queue.length : 0;
+  const promptLen = String(payload.prompt || '').trim().length;
+
+  if (providerId === 'google') {
+    if (attCount >= 2 || regCount >= 3 || qCount >= 2 || promptLen > 220) return 'gemini-3-pro-image';
+    if (attCount === 0 && regCount <= 1 && qCount <= 1 && promptLen < 90) return 'gemini-3.1-flash-lite-image';
+    return 'gemini-3.1-flash-image';
+  }
+  if (providerId === 'openai') {
+    if (attCount >= 2 || regCount >= 3 || qCount >= 2 || promptLen > 220) return 'gpt-image-2.6-sunburst';
+    if (attCount === 0 && regCount <= 1 && qCount <= 1 && promptLen < 90) return 'gpt-image-2.5-flare';
+    return 'gpt-image-2.6-flare';
+  }
+  if (providerId === 'anthropic') {
+    if (attCount === 0 && regCount === 0 && promptLen < 90) return 'claude-3-5-haiku-latest';
+    return 'claude-sonnet-4-20250514';
+  }
+  return configuredModel;
+}
+
+async function getConfigFor(providerId, payload = {}) {
   const meta = PROVIDER_CATALOG.find((p) => p.id === providerId);
   const raw = await readVaultRaw();
   const resolved = await resolveProviderKey(providerId);
   let model = raw.models[providerId] || meta?.defaultModel;
-  if (providerId === 'google' && model?.startsWith('imagen-')) model = 'gemini-3.1-flash-image';
-  if (providerId === 'openai' && model === 'gpt-image-1') model = 'gpt-image-2.6-flare';
+  if (providerId === 'google' && model?.startsWith('imagen-')) model = 'auto';
+  if (providerId === 'openai' && model === 'gpt-image-1') model = 'auto';
+  model = resolveAutoModel(providerId, model, payload);
   return {
     meta,
     key: resolved.key,
@@ -79,7 +107,7 @@ async function getConfigFor(providerId) {
 }
 
 export async function testProviderConnection(providerId) {
-  const cfg = await getConfigFor(providerId);
+  const cfg = await getConfigFor(providerId, payload);
   if (cfg.source === 'locked') return { ok: false, error: 'Vault is locked.' };
 
   if (providerId === 'custom') {
@@ -128,11 +156,10 @@ export async function testProviderConnection(providerId) {
   return { ok: false, error: 'Unsupported provider' };
 }
 
-async function runGoogleImage({ cfg, fullPrompt, baseImageDataUrl, annotatedDataUrl, maskDataUrl, attachments, baseAddress = 'https://generativelanguage.googleapis.com/v1beta' }) {
+async function runGoogleImage({ cfg, fullPrompt, baseImageDataUrl, annotatedDataUrl, attachments, baseAddress = 'https://generativelanguage.googleapis.com/v1beta' }) {
   const parts = [];
   const baseParsed = parseDataUrl(baseImageDataUrl);
   const annotatedParsed = parseDataUrl(annotatedDataUrl);
-  const maskParsed = parseDataUrl(maskDataUrl);
 
   if (baseParsed) {
     parts.push({ text: 'Base canvas image to edit:' });
@@ -141,10 +168,6 @@ async function runGoogleImage({ cfg, fullPrompt, baseImageDataUrl, annotatedData
   if (annotatedParsed) {
     parts.push({ text: 'Highlighted areas to edit:' });
     parts.push({ inlineData: { mimeType: annotatedParsed.mimeType, data: annotatedParsed.base64 } });
-  }
-  if (maskParsed) {
-    parts.push({ text: 'Binary edit mask (white areas are editable):' });
-    parts.push({ inlineData: { mimeType: maskParsed.mimeType, data: maskParsed.base64 } });
   }
   for (const att of attachments || []) {
     const parsed = parseDataUrl(att.dataUrl);
@@ -298,7 +321,7 @@ async function runAnthropicAgent({ cfg, fullPrompt, baseImageDataUrl, annotatedD
 export async function runImageEditJob(payload) {
   const vault = await readVaultRaw();
   const providerId = payload.providerId || vault.activeProvider || 'google';
-  const cfg = await getConfigFor(providerId);
+  const cfg = await getConfigFor(providerId, payload);
 
   if (cfg.source === 'locked') throw new Error('Vault is locked.');
   if (!cfg.key) throw new Error('Add an API key in Settings to run AI edits.');
@@ -339,11 +362,12 @@ export async function runImageEditJob(payload) {
 }
 
 const DETECT_PROMPT =
-  'Detect up to 8 distinct, specific foreground/subject elements in this image (e.g., sunglasses, scarf, jacket, face, car, watch, hat — NEVER return a huge box covering the whole image or generic background). ' +
+  'Detect up to 12 distinct, specific foreground/subject elements in this image with high spatial precision (e.g., sunglasses, scarf, jacket, face, hair, watch, hat, car, logo, phone — NEVER return a huge box covering the whole image or generic background). ' +
+  'Include both prominent subjects and smaller wearable/held accessories. ' +
   'For each element, return ONLY a JSON object with: ' +
   '"label" (1-3 words), ' +
-  '"box_2d" (tight [ymin, xmin, ymax, xmax] integers 0..1000), and ' +
-  '"contour" (8 to 14 [y, x] points 0..1000 tracing the exact outer silhouette/outline of that element). ' +
+  '"box_2d" (tight [ymin, xmin, ymax, xmax] integers 0..1000 hugging the object edges), and ' +
+  '"contour" (12 to 20 ordered [y, x] points 0..1000 tightly tracing the exact outer silhouette/outline of that element). ' +
   'Return ONLY a valid JSON array.';
 
 function parseDetectedObjectsServer(rawText) {

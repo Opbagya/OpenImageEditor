@@ -31,6 +31,13 @@ touch "$DEST/OpenImageEditor.app"
 launchctl unload "$HOME/Library/LaunchAgents/org.openimageeditor.server.plist" >/dev/null 2>&1 || true
 pkill -f "openimageeditor.mjs" 2>/dev/null || true
 
+# Auto-connect local Coding Agents (Antigravity, Claude Code, Codex, OpenCode)
+NODE_BIN="$(command -v node || true)"
+if [ -n "$NODE_BIN" ]; then
+  echo "Connecting local Coding Agents..."
+  "$NODE_BIN" "$DEST/OpenImageEditor.app/Contents/Resources/bin/openimageeditor.mjs" install-skill >/dev/null 2>&1 || true
+fi
+
 # Register with macOS LaunchServices & Spotlight so it appears immediately in Finder, Launchpad, and Cmd+Space
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$DEST/OpenImageEditor.app" 2>/dev/null || true
 mdimport "$DEST/OpenImageEditor.app" 2>/dev/null || true

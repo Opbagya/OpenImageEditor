@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { randomInt } from 'node:crypto';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { networkInterfaces, homedir, tmpdir } from 'node:os';
@@ -38,14 +39,19 @@ function agentEnv() {
   };
 }
 
+const binCache = new Map();
 async function resolveAgentBin(binName) {
+  if (binCache.has(binName)) return binCache.get(binName);
   const candidates = [
     join(homedir(), '.local', 'bin', binName),
     `/opt/homebrew/bin/${binName}`,
     `/usr/local/bin/${binName}`
   ];
   for (const c of candidates) {
-    if (existsSync(c)) return c;
+    if (existsSync(c)) {
+      binCache.set(binName, c);
+      return c;
+    }
   }
   try {
     const { stdout } = await execFileAsync(process.platform === 'win32' ? 'where' : 'which', [binName], {
@@ -53,10 +59,79 @@ async function resolveAgentBin(binName) {
       timeout: 3000
     });
     const first = stdout.trim().split(/\r?\n/)[0];
+    if (first) binCache.set(binName, first);
     return first || null;
   } catch {
     return null;
   }
+}
+
+function detectInstantPixelOp(prompt, body) {
+  if (!prompt || (Array.isArray(body?.attachments) && body.attachments.length > 0) || (Array.isArray(body?.regions) && body.regions.length > 0)) {
+    return null;
+  }
+  const p = prompt.toLowerCase().trim();
+  if (/\b(add|remove|replace|swap|put|wear|background|person|face|car|glasses|text|generate|draw|change .+ to)\b/.test(p)) {
+    return null;
+  }
+  if (/^(make (it |this )?)?(black and white|b&w|grayscale|greyscale|monochrome)$/.test(p)) return 'grayscale';
+  if (/^(apply )?(sepia|vintage sepia)( filter| tone)?$/.test(p)) return 'sepia';
+  if (/^(invert|negative)( colors?)?$/.test(p)) return 'invert';
+  if (/^(blur|gaussian blur|soft blur)( it| image)?$/.test(p)) return 'blur';
+  if (/^(sharpen|make sharper|crisp)( it| image)?$/.test(p)) return 'sharpen';
+  if (/^rotate (90|right|clockwise)$/.test(p)) return 'rotate_cw';
+  if (/^rotate (270|left|counter[- ]?clockwise)$/.test(p)) return 'rotate_ccw';
+  if (/^rotate 180$/.test(p)) return 'rotate_180';
+  if (/^(flip horizontal(ly)?|mirror( image)?)$/.test(p)) return 'flip_h';
+  if (/^flip vertical(ly)?$/.test(p)) return 'flip_v';
+  if (/^(brighten|increase brightness|make brighter)$/.test(p)) return 'brighten';
+  if (/^(darken|decrease brightness|make darker)$/.test(p)) return 'darken';
+  if (/^(increase contrast|high contrast|more contrast)$/.test(p)) return 'contrast';
+  return null;
+}
+
+async function runInstantPixelOp(op, inputPath, outputPath) {
+  const pyScript = `
+import sys
+from PIL import Image, ImageEnhance, ImageFilter, ImageOps
+
+op, inp, outp = sys.argv[1], sys.argv[2], sys.argv[3]
+img = Image.open(inp).convert('RGB')
+if op == 'grayscale':
+    img = ImageOps.grayscale(img).convert('RGB')
+elif op == 'sepia':
+    g = ImageOps.grayscale(img)
+    r = g.point(lambda x: min(255, int(x * 1.07)))
+    gr = g.point(lambda x: min(255, int(x * 0.90)))
+    b = g.point(lambda x: min(255, int(x * 0.72)))
+    img = Image.merge('RGB', (r, gr, b))
+elif op == 'invert':
+    img = ImageOps.invert(img)
+elif op == 'blur':
+    img = img.filter(ImageFilter.GaussianBlur(radius=4))
+elif op == 'sharpen':
+    img = img.filter(ImageFilter.UnsharpMask(radius=2, percent=150, threshold=3))
+elif op == 'rotate_cw':
+    img = img.rotate(-90, expand=True)
+elif op == 'rotate_ccw':
+    img = img.rotate(90, expand=True)
+elif op == 'rotate_180':
+    img = img.rotate(180, expand=True)
+elif op == 'flip_h':
+    img = ImageOps.mirror(img)
+elif op == 'flip_v':
+    img = ImageOps.flip(img)
+elif op == 'brighten':
+    img = ImageEnhance.Brightness(img).enhance(1.22)
+elif op == 'darken':
+    img = ImageEnhance.Brightness(img).enhance(0.78)
+elif op == 'contrast':
+    img = ImageEnhance.Contrast(img).enhance(1.28)
+img.save(outp, format='PNG')
+`;
+  await execFileAsync('python3', ['-c', pyScript, op, inputPath, outputPath], { timeout: 8000 });
+  const buf = await readFile(outputPath);
+  return `data:image/png;base64,${buf.toString('base64')}`;
 }
 const PKG_ROOT = resolve(__dirname, '..');
 const DIST_DIR = existsSync(join(PKG_ROOT, 'dist', 'index.html'))
@@ -128,7 +203,250 @@ export async function startStudioServer({ projectDir, port = 4319, lan = false }
   await ensureAgentFiles(activeProjectRoot);
 
   const wsHub = createWsHub();
+  const liveEvents = new EventEmitter();
   const lanPin = lan ? String(randomInt(100000, 999999)) : null;
+
+  // Idea 2: Persistent Warm Agent Pool for Antigravity (`agy` stream-json)
+  const warmAgy = (() => {
+    const workDir = stateDirFor(activeProjectRoot);
+    let worker = null; // { child, ready, busy, turns, binPath, initPromise, activeTurn, lineBuf }
+
+    const disposeWorker = (w) => {
+      if (!w) return;
+      try { w.child.kill('SIGTERM'); } catch {}
+      if (worker === w) worker = null;
+    };
+
+    const spawnWorker = async () => {
+      const binPath = await resolveAgentBin('agy');
+      if (!binPath) return null;
+
+      let resolveInit;
+      let rejectInit;
+      const initPromise = new Promise((res, rej) => {
+        resolveInit = res;
+        rejectInit = rej;
+      });
+
+      const child = spawn(
+        binPath,
+        [
+          '--dangerously-skip-permissions',
+          '--disable-slash-commands',
+          '--effort',
+          'low',
+          '--input-format',
+          'stream-json',
+          '--output-format',
+          'stream-json',
+          '-p',
+          ''
+        ],
+        { cwd: workDir, env: agentEnv(), stdio: ['pipe', 'pipe', 'pipe'] }
+      );
+
+      const w = { child, ready: false, busy: false, turns: 0, binPath, initPromise, activeTurn: null, lineBuf: '' };
+      worker = w;
+
+      const initTimer = setTimeout(() => {
+        if (!w.ready) {
+          rejectInit(new Error('agy warm init timed out'));
+          disposeWorker(w);
+        }
+      }, 15000);
+
+      const handleLine = (line) => {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('{')) return;
+        let msg;
+        try { msg = JSON.parse(trimmed); } catch { return; }
+
+        if (msg.event === 'init') {
+          if (!w.ready) {
+            w.ready = true;
+            clearTimeout(initTimer);
+            resolveInit(w);
+          }
+          return;
+        }
+
+        if (msg.event === 'result' && w.activeTurn) {
+          const turn = w.activeTurn;
+          w.activeTurn = null;
+          w.busy = false;
+          turn.onResult(msg.result || {});
+          if (w.turns >= 8 && !w.busy) {
+            // Recycle cleanly in background to prevent context bloat
+            disposeWorker(w);
+            spawnWorker().catch(() => {});
+          }
+        }
+      };
+
+      child.stdout?.on('data', (chunk) => {
+        w.lineBuf += chunk.toString('utf8');
+        let nl;
+        while ((nl = w.lineBuf.indexOf('\n')) !== -1) {
+          const line = w.lineBuf.slice(0, nl);
+          w.lineBuf = w.lineBuf.slice(nl + 1);
+          handleLine(line);
+        }
+      });
+
+      child.on('error', (err) => {
+        clearTimeout(initTimer);
+        if (!w.ready) rejectInit(err);
+        if (w.activeTurn) {
+          const turn = w.activeTurn;
+          w.activeTurn = null;
+          turn.onCrash(err);
+        }
+        disposeWorker(w);
+      });
+
+      child.on('close', (code) => {
+        clearTimeout(initTimer);
+        if (!w.ready) rejectInit(new Error(`agy exited (${code}) before init`));
+        if (w.activeTurn) {
+          const turn = w.activeTurn;
+          w.activeTurn = null;
+          turn.onCrash(new Error(`agy warm worker exited with code ${code}`));
+        }
+        if (worker === w) worker = null;
+      });
+
+      return w;
+    };
+
+    const ensureReady = async () => {
+      if (worker?.ready && !worker.child.killed) return worker;
+      try {
+        const w = worker || (await spawnWorker());
+        if (!w) return null;
+        await w.initPromise;
+        return w;
+      } catch {
+        return null;
+      }
+    };
+
+    const runTurn = async (instruction, beforeUpdatedAt) => {
+      let w = await ensureReady();
+      if (!w) return null;
+
+      // If previous turn's goodbye summary is still wrapping up, wait briefly; else fall back to parallel spawn
+      if (w.busy) {
+        const waited = await new Promise((res) => {
+          const start = Date.now();
+          const iv = setInterval(() => {
+            if (!w.busy || !worker || Date.now() - start > 2500) {
+              clearInterval(iv);
+              res(!w.busy && worker === w);
+            }
+          }, 80);
+        });
+        if (!waited) return null;
+      }
+
+      w.busy = true;
+      w.turns += 1;
+
+      return new Promise((resolveRun, rejectRun) => {
+        let settled = false;
+
+        const cleanup = () => {
+          clearTimeout(timer);
+          liveEvents.off('push', onLivePush);
+        };
+
+        const timer = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            cleanup();
+            w.activeTurn = null;
+            w.busy = false;
+            disposeWorker(w);
+            spawnWorker().catch(() => {});
+            rejectRun(new Error('Coding agent timed out after 180s'));
+          }
+        }, 180000);
+
+        const onLivePush = ({ dataUrl, label }) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          resolveRun({
+            ok: true,
+            images: [dataUrl],
+            textReply: `${label || 'Applied live'} (warm antigravity).`,
+            provider: 'antigravity',
+            model: 'Coding Agent'
+          });
+        };
+
+        w.activeTurn = {
+          onResult: async (resObj) => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            try {
+              const afterState = await loadProjectState(activeProjectRoot);
+              const pushedNewImage =
+                Boolean(afterState.baseImageDataUrl) &&
+                (afterState.updatedAt || 0) > beforeUpdatedAt &&
+                afterState.baseImageDataUrl !== beforeStateRef(afterState);
+              if (resObj.status === 'ERROR' && !pushedNewImage) {
+                return rejectRun(new Error(resObj.error || 'Coding agent returned an error'));
+              }
+              resolveRun({
+                ok: true,
+                images: pushedNewImage ? [afterState.baseImageDataUrl] : [],
+                textReply: String(resObj.response || 'Agent finished.').trim().slice(0, 600),
+                provider: 'antigravity',
+                model: 'Coding Agent'
+              });
+            } catch (e) {
+              rejectRun(e);
+            }
+          },
+          onCrash: (err) => {
+            if (!settled) {
+              settled = true;
+              cleanup();
+              rejectRun(err);
+            }
+            // Auto-respawn warm worker for next request
+            spawnWorker().catch(() => {});
+          }
+        };
+
+        // Helper closure check: we compare updatedAt against beforeUpdatedAt
+        function beforeStateRef() { return ''; }
+
+        liveEvents.once('push', onLivePush);
+        try {
+          w.child.stdin.write(
+            JSON.stringify({ event: 'user', message: { role: 'user', content: instruction } }) + '\n'
+          );
+        } catch (err) {
+          if (!settled) {
+            settled = true;
+            cleanup();
+            w.activeTurn = null;
+            w.busy = false;
+            disposeWorker(w);
+            rejectRun(err);
+          }
+        }
+      });
+    };
+
+    return {
+      prewarm: () => ensureReady().catch(() => null),
+      runTurn,
+      dispose: () => disposeWorker(worker)
+    };
+  })();
 
   const server = createServer(async (req, res) => {
     try {
@@ -235,6 +553,7 @@ export async function startStudioServer({ projectDir, port = 4319, lan = false }
         });
         await writeSnapshotPng(activeProjectRoot, 'current-canvas', body.dataUrl);
         wsHub.broadcast('project-reload', { label: version.label, updatedAt: updated.updatedAt });
+        liveEvents.emit('push', { dataUrl: body.dataUrl, label: version.label });
         return sendJson(res, 200, { ok: true, versionId: version.id });
       }
 
@@ -320,25 +639,65 @@ export async function startStudioServer({ projectDir, port = 4319, lan = false }
 
         const beforeState = await loadProjectState(activeProjectRoot);
         const beforeUpdatedAt = beforeState.updatedAt || 0;
-        if (body.baseImageDataUrl) {
-          await writeSnapshotPng(activeProjectRoot, 'current-canvas', body.baseImageDataUrl);
-        }
-        if (body.maskDataUrl) {
-          await writeSnapshotPng(activeProjectRoot, 'mask', body.maskDataUrl);
-        }
-        if (body.annotatedDataUrl) {
-          await writeSnapshotPng(activeProjectRoot, 'annotated', body.annotatedDataUrl);
+        const canvasSnapPath = body.baseImageDataUrl
+          ? await writeSnapshotPng(activeProjectRoot, 'current-canvas', body.baseImageDataUrl)
+          : join(stateDirFor(activeProjectRoot), 'exports/current-canvas.png');
+        const maskSnapPath = body.maskDataUrl
+          ? await writeSnapshotPng(activeProjectRoot, 'mask', body.maskDataUrl)
+          : null;
+        const annotatedSnapPath = body.annotatedDataUrl
+          ? await writeSnapshotPng(activeProjectRoot, 'annotated', body.annotatedDataUrl)
+          : null;
+
+        const workDir = stateDirFor(activeProjectRoot);
+        const userPrompt = String(body.prompt || '').trim();
+
+        // Idea 3: Local Instant Pixel Engine (<0.3s for deterministic filters/transforms)
+        const instantOp = detectInstantPixelOp(userPrompt, body);
+        if (instantOp && canvasSnapPath && existsSync(canvasSnapPath)) {
+          try {
+            const outPath = join(workDir, 'exports/instant-output.png');
+            const outDataUrl = await runInstantPixelOp(instantOp, canvasSnapPath, outPath);
+            const curState = await loadProjectState(activeProjectRoot);
+            const version = {
+              id: `v-${Date.now()}`,
+              label: userPrompt.slice(0, 42) || `Instant ${instantOp}`,
+              provider: 'local-instant',
+              dataUrl: outDataUrl,
+              createdAt: Date.now()
+            };
+            const nextHistory = [...(curState.history || []).slice(0, (curState.historyIndex ?? -1) + 1), version].slice(-30);
+            const updated = await saveProjectState(activeProjectRoot, {
+              ...curState,
+              baseImageDataUrl: outDataUrl,
+              history: nextHistory,
+              historyIndex: nextHistory.length - 1
+            });
+            await writeSnapshotPng(activeProjectRoot, 'current-canvas', outDataUrl);
+            wsHub.broadcast('project-reload', { label: version.label, updatedAt: updated.updatedAt });
+            return sendJson(res, 200, {
+              ok: true,
+              images: [outDataUrl],
+              textReply: `Applied "${instantOp}" instantly on-device.`,
+              provider: 'local-instant',
+              model: 'Local Pixel Engine'
+            });
+          } catch {
+            // Fall back cleanly to Coding Agent if python3/Pillow is unavailable
+          }
         }
 
         const portNum = server.address().port;
         const localCliPath = resolve(dirname(fileURLToPath(import.meta.url)), '../bin/openimageeditor.mjs');
-        const workDir = stateDirFor(activeProjectRoot);
-        const userPrompt = String(body.prompt || '').trim();
         const extraQueue = Array.isArray(body.queue) && body.queue.length > 0
           ? `\nQueued targeted edits:\n${body.queue.map((q) => `- ${q.targetTag}: ${q.instruction}`).join('\n')}`
           : '';
+        const snapNotes = [
+          annotatedSnapPath ? `"${annotatedSnapPath}"` : null,
+          maskSnapPath ? `"${maskSnapPath}"` : null
+        ].filter(Boolean);
         const fullInstruction = [
-          `You are editing the active canvas image at "${join(workDir, 'exports/current-canvas.png')}" (see "${join(workDir, 'exports/annotated.png')}" and "${join(workDir, 'exports/mask.png')}" if present).`,
+          `You are editing the active canvas image at "${canvasSnapPath}"${snapNotes.length ? ` (see ${snapNotes.join(' and ')} for highlighted regions)` : ''}.`,
           `User request: ${userPrompt || 'Edit the active image according to the circled annotations.'}${extraQueue}`,
           `CRITICAL: Preserve all faces 100% identically — do NOT alter facial structure, features, or likeness unless explicitly requested. Keep all unedited regions unchanged.`,
           `How to apply and push your edit live:`,
@@ -346,9 +705,21 @@ export async function startStudioServer({ projectDir, port = 4319, lan = false }
           `- Or if you edit pixels directly with Python/PIL/sips/ffmpeg, save to "${join(workDir, 'exports/agent-output.png')}" and push it live with:\n  node "${localCliPath}" push-image "${join(workDir, 'exports/agent-output.png')}" --label "Agent Edit" --server http://127.0.0.1:${portNum}`
         ].join('\n\n');
 
+        // Idea 2: Try Persistent Warm Agent first for Antigravity (`agy`), else fall back cleanly to spawn() + Live Push
+        if (binName === 'agy') {
+          try {
+            const warmResult = await warmAgy.runTurn(fullInstruction, beforeUpdatedAt);
+            if (warmResult) {
+              return sendJson(res, 200, warmResult);
+            }
+          } catch {
+            // Fall through to one-shot spawn() fallback for maximum reliability
+          }
+        }
+
         let cliArgs;
         if (binName === 'agy') {
-          cliArgs = ['--dangerously-skip-permissions', '--disable-slash-commands', '--model', 'gemini-3.8-flash-low', '-p', fullInstruction];
+          cliArgs = ['--dangerously-skip-permissions', '--disable-slash-commands', '--effort', 'low', '-p', fullInstruction];
         } else if (binName === 'claude') {
           cliArgs = ['--dangerously-skip-permissions', '-p', fullInstruction];
         } else if (binName === 'codex') {
@@ -357,25 +728,82 @@ export async function startStudioServer({ projectDir, port = 4319, lan = false }
           cliArgs = ['run', fullInstruction];
         }
 
+        // Idea 1: Live Push — return as soon as push-image arrives without waiting for CLI exit
         try {
-          const { stdout, stderr } = await execFileAsync(binPath, cliArgs, {
-            cwd: workDir,
-            env: agentEnv(),
-            timeout: 180000,
-            maxBuffer: 10 * 1024 * 1024
+          const result = await new Promise((resolveRun, rejectRun) => {
+            let settled = false;
+            let stdout = '';
+            let stderr = '';
+            const child = spawn(binPath, cliArgs, {
+              cwd: workDir,
+              env: agentEnv(),
+              stdio: ['ignore', 'pipe', 'pipe']
+            });
+
+            const timer = setTimeout(() => {
+              if (!settled) {
+                settled = true;
+                liveEvents.off('push', onLivePush);
+                try { child.kill('SIGTERM'); } catch {}
+                rejectRun(new Error('Coding agent timed out after 180s'));
+              }
+            }, 180000);
+
+            const cleanup = () => {
+              clearTimeout(timer);
+              liveEvents.off('push', onLivePush);
+            };
+
+            const onLivePush = ({ dataUrl, label }) => {
+              if (settled) return;
+              settled = true;
+              cleanup();
+              resolveRun({
+                ok: true,
+                images: [dataUrl],
+                textReply: `${label || 'Applied live'} (via ${agentId}).`,
+                provider: agentId,
+                model: 'Coding Agent'
+              });
+            };
+
+            liveEvents.once('push', onLivePush);
+            child.stdout?.on('data', (d) => { if (stdout.length < 4096) stdout += d.toString(); });
+            child.stderr?.on('data', (d) => { if (stderr.length < 4096) stderr += d.toString(); });
+
+            child.on('error', (err) => {
+              if (settled) return;
+              settled = true;
+              cleanup();
+              rejectRun(err);
+            });
+
+            child.on('close', async (code) => {
+              if (settled) return;
+              settled = true;
+              cleanup();
+              try {
+                const afterState = await loadProjectState(activeProjectRoot);
+                const pushedNewImage =
+                  Boolean(afterState.baseImageDataUrl) &&
+                  (afterState.updatedAt || 0) > beforeUpdatedAt &&
+                  afterState.baseImageDataUrl !== beforeState.baseImageDataUrl;
+                if (code !== 0 && !pushedNewImage) {
+                  return rejectRun(new Error(stderr || `Coding agent exited with code ${code}`));
+                }
+                resolveRun({
+                  ok: true,
+                  images: pushedNewImage ? [afterState.baseImageDataUrl] : [],
+                  textReply: (stdout || stderr || 'Agent finished.').trim().slice(0, 600),
+                  provider: agentId,
+                  model: 'Coding Agent'
+                });
+              } catch (e) {
+                rejectRun(e);
+              }
+            });
           });
-          const afterState = await loadProjectState(activeProjectRoot);
-          const pushedNewImage =
-            Boolean(afterState.baseImageDataUrl) &&
-            (afterState.updatedAt || 0) > beforeUpdatedAt &&
-            afterState.baseImageDataUrl !== beforeState.baseImageDataUrl;
-          return sendJson(res, 200, {
-            ok: true,
-            images: pushedNewImage ? [afterState.baseImageDataUrl] : [],
-            textReply: (stdout || stderr || 'Agent finished.').trim().slice(0, 600),
-            provider: agentId,
-            model: 'Coding Agent'
-          });
+          return sendJson(res, 200, result);
         } catch (err) {
           const msg = err?.stderr || err?.message || 'Coding agent failed to run';
           return sendJson(res, 500, { error: String(msg).slice(0, 400) });
@@ -488,6 +916,9 @@ export async function startStudioServer({ projectDir, port = 4319, lan = false }
     tryListen(chosenPort);
   });
 
+  // Pre-warm Antigravity CLI in background so first agent edit has zero cold start
+  warmAgy.prewarm();
+
   return {
     server,
     port: chosenPort,
@@ -495,6 +926,9 @@ export async function startStudioServer({ projectDir, port = 4319, lan = false }
     lanUrls: lan ? getLanIps().map((ip) => `http://${ip}:${chosenPort}`) : [],
     lanPin,
     projectDir: activeProjectRoot,
-    close: () => new Promise((r) => server.close(r))
+    close: () => {
+      warmAgy.dispose();
+      return new Promise((r) => server.close(r));
+    }
   };
 }

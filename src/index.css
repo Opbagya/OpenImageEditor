@@ -44,3 +44,17 @@ body,
   background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
   background-size: 20px 20px;
 }
+
+@keyframes oie-flow-outline {
+  0% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -36;
+  }
+}
+
+.oie-scan-flow {
+  stroke-dasharray: 10 8;
+  animation: oie-flow-outline 1.8s linear infinite;
+}

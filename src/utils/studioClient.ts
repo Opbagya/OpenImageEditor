@@ -30,7 +30,7 @@ const BROWSER_PROVIDER_CATALOG: Omit<
     keyLabel: 'Get Gemini Key',
     docsUrl: 'https://ai.google.dev/gemini-api/docs/image-generation',
     envVars: ['GEMINI_API_KEY'],
-    defaultModel: 'gemini-3.1-flash-image',
+    defaultModel: 'auto',
     models: ['gemini-3.1-flash-image', 'gemini-3-pro-image', 'gemini-3.1-flash-lite-image', 'gemini-2.5-flash-image'],
     capabilities: ['generate', 'edit', 'inpaint', 'text-edit', 'vision']
   },
@@ -44,7 +44,7 @@ const BROWSER_PROVIDER_CATALOG: Omit<
     keyLabel: 'Get OpenAI Key',
     docsUrl: 'https://platform.openai.com/docs/guides/image-generation',
     envVars: ['OPENAI_API_KEY'],
-    defaultModel: 'gpt-image-2.6-flare',
+    defaultModel: 'auto',
     models: ['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst', 'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst'],
     capabilities: ['generate', 'edit', 'inpaint', 'vision']
   },
@@ -58,7 +58,7 @@ const BROWSER_PROVIDER_CATALOG: Omit<
     keyLabel: 'Get Claude Key',
     docsUrl: 'https://docs.anthropic.com/en/docs/build-with-claude/vision',
     envVars: ['ANTHROPIC_API_KEY'],
-    defaultModel: 'claude-sonnet-4-20250514',
+    defaultModel: 'auto',
     models: ['claude-sonnet-4-20250514', 'claude-3-7-sonnet-latest', 'claude-3-5-haiku-latest'],
     capabilities: ['vision', 'svg', 'plan']
   }
@@ -361,11 +361,14 @@ function buildCompositePrompt({
   }
 
   if (regions.length > 0) {
-    const regionLines = regions.map(
-      (r, idx) =>
-        `- Selection #${idx + 1} (${r.tool}, label: ${r.label}): bounds x=${Math.round(r.bbox.x * 100)}%, y=${Math.round(r.bbox.y * 100)}%, w=${Math.round(r.bbox.w * 100)}%, h=${Math.round(r.bbox.h * 100)}%${r.instruction ? ` — requested edit: "${r.instruction}"` : ''}`
-    );
-    sections.push(`Highlighted areas:\n${regionLines.join('\n')}`);
+    const regionLines = regions.map((r, idx) => {
+      const ymin = Math.round(r.bbox.y * 1000);
+      const xmin = Math.round(r.bbox.x * 1000);
+      const ymax = Math.round((r.bbox.y + r.bbox.h) * 1000);
+      const xmax = Math.round((r.bbox.x + r.bbox.w) * 1000);
+      return `- Selection #${idx + 1} (${r.tool}, label: ${r.label}): box_2d=[${ymin}, ${xmin}, ${ymax}, ${xmax}] (x=${Math.round(r.bbox.x * 100)}%, y=${Math.round(r.bbox.y * 100)}%, w=${Math.round(r.bbox.w * 100)}%, h=${Math.round(r.bbox.h * 100)}%)${r.instruction ? ` — requested edit: "${r.instruction}"` : ''}`;
+    });
+    sections.push(`Highlighted areas (normalized 0..1000 [ymin, xmin, ymax, xmax]):\n${regionLines.join('\n')}`);
   }
 
   if (queue.length > 0) {
@@ -425,7 +428,6 @@ async function callGoogle({
   };
   addImg('Base image:', payload.baseImageDataUrl);
   addImg('Highlighted guide:', payload.annotatedDataUrl);
-  addImg('Mask:', payload.maskDataUrl);
   for (const att of (payload.attachments as AttachmentItem[]) || []) {
     addImg(`Reference ${att.tag}:`, att.dataUrl);
   }
@@ -602,6 +604,30 @@ async function callAnthropic({
   };
 }
 
+function resolveAutoModel(providerId: string, configuredModel: string | undefined, payload: Record<string, unknown>): string {
+  if (configuredModel && configuredModel !== 'auto') return configuredModel;
+  const attCount = Array.isArray(payload.attachments) ? payload.attachments.length : 0;
+  const regCount = Array.isArray(payload.regions) ? payload.regions.length : 0;
+  const qCount = Array.isArray(payload.queue) ? payload.queue.length : 0;
+  const promptLen = String(payload.prompt || '').trim().length;
+
+  if (providerId === 'google') {
+    if (attCount >= 2 || regCount >= 3 || qCount >= 2 || promptLen > 220) return 'gemini-3-pro-image';
+    if (attCount === 0 && regCount <= 1 && qCount <= 1 && promptLen < 90) return 'gemini-3.1-flash-lite-image';
+    return 'gemini-3.1-flash-image';
+  }
+  if (providerId === 'openai') {
+    if (attCount >= 2 || regCount >= 3 || qCount >= 2 || promptLen > 220) return 'gpt-image-2.6-sunburst';
+    if (attCount === 0 && regCount <= 1 && qCount <= 1 && promptLen < 90) return 'gpt-image-2.5-flare';
+    return 'gpt-image-2.6-flare';
+  }
+  if (providerId === 'anthropic') {
+    if (attCount === 0 && regCount === 0 && promptLen < 90) return 'claude-3-5-haiku-latest';
+    return 'claude-sonnet-4-20250514';
+  }
+  return configuredModel || '';
+}
+
 export async function runAiEdit(
   serverAvailable: boolean,
   payload: Record<string, unknown>
@@ -716,17 +742,17 @@ export async function runAiEdit(
   }
 
   if (providerId === 'google') {
-    const model = normalizeModel('google', raw.models?.google, 'gemini-3.1-flash-image');
+    const model = resolveAutoModel('google', normalizeModel('google', raw.models?.google, 'auto'), payload);
     return callGoogle({ key, model, fullPrompt, payload });
   }
 
   if (providerId === 'openai') {
-    const model = normalizeModel('openai', raw.models?.openai, 'gpt-image-2.6-flare');
+    const model = resolveAutoModel('openai', normalizeModel('openai', raw.models?.openai, 'auto'), payload);
     return callOpenAIImages({ key, model, fullPrompt, payload });
   }
 
   if (providerId === 'anthropic') {
-    const model = raw.models?.anthropic || 'claude-sonnet-4-20250514';
+    const model = resolveAutoModel('anthropic', raw.models?.anthropic || 'auto', payload);
     return callAnthropic({ key, model, fullPrompt, payload });
   }
 
@@ -734,14 +760,15 @@ export async function runAiEdit(
 }
 
 const DETECT_PROMPT =
-  'Detect up to 8 distinct, specific foreground/subject elements in this image (e.g., sunglasses, scarf, jacket, face, car, watch, hat — NEVER return a huge box covering the whole image or generic background). ' +
+  'Detect up to 12 distinct, specific foreground/subject elements in this image with high spatial precision (e.g., sunglasses, scarf, jacket, face, hair, watch, hat, car, logo, phone — NEVER return a huge box covering the whole image or generic background). ' +
+  'Include both prominent subjects and smaller wearable/held accessories. ' +
   'For each element, return ONLY a JSON object with: ' +
   '"label" (1-3 words), ' +
-  '"box_2d" (tight [ymin, xmin, ymax, xmax] integers 0..1000), and ' +
-  '"contour" (8 to 14 [y, x] points 0..1000 tracing the exact outer silhouette/outline of that element). ' +
+  '"box_2d" (tight [ymin, xmin, ymax, xmax] integers 0..1000 hugging the object edges), and ' +
+  '"contour" (12 to 20 ordered [y, x] points 0..1000 tightly tracing the exact outer silhouette/outline of that element). ' +
   'Return ONLY a valid JSON array.';
 
-async function downscaleForVision(dataUrl: string, maxDim = 896): Promise<string> {
+async function downscaleForVision(dataUrl: string, maxDim = 1024): Promise<string> {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';

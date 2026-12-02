@@ -3,13 +3,13 @@ window.OIE_CONFIG = {
   githubRepo: 'Opbagya/OpenImageEditor',
   linkedinUrl: 'https://www.linkedin.com/in/onkar-bagimani',
   driveVideoPreviewUrl: 'https://drive.google.com/file/d/1ti9osFCuXefCXGUpxscp34KAHbnd20B1/preview',
-  googleClientId: '337056822852-t4vmp4sn3kvnoth0ed7vtl7ve6k1r456.apps.googleusercontent.com',
+  googleClientId: '',
   appName: 'OpenImageEditor',
   version: '1.0.0',
   sha256: {
-      "mac": "36a9594434ad5bf49d6d8ce9f80f59147540b262312891ff68c6c13e8f0dee73",
-      "win": "593942b557f91d1861f345e70dfb7d8e7f6ecd3a19133230752d25d2fccb976c",
-      "web": "64c45b669213e308176d459b67da9c211289e5adbe8cf4d4554fe81714491b20",
-      "mac_dmg": "35f96420eb84f157fc6ba6dfe643c93da46b80a8b567b174f153f603034f3091"
+      "mac": "57afaf84feea02cfeb701be7556fda7cc1413c6b1bd0568dd2a2c811695edb78",
+      "win": "aaf7e4cbb2eceb8db269006b5b5398ee0a1304af1e363e13e6ad2d4297c321cf",
+      "web": "db454c65993ad80283cdc0da47e9bb572d901b068a995c371f48948728b8134c",
+      "mac_dmg": "56dc2c365b78bb49797184d5a90f2a1b868d5844fa669f041b5c72e1fc17496e"
   }
 };
