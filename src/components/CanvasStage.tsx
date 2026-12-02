@@ -1322,71 +1322,33 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                           </stop>
                         </linearGradient>
                       </defs>
-                      {obj.contour && obj.contour.length >= 3 ? (
-                        <>
-                          <polygon
-                            points={obj.contour
-                              .map((pt) => {
-                                const lx = ((pt.x - obj.bbox.x) / Math.max(0.01, obj.bbox.w)) * 100;
-                                const ly = ((pt.y - obj.bbox.y) / Math.max(0.01, obj.bbox.h)) * 100;
-                                return `${Math.max(0, Math.min(100, lx)).toFixed(1)},${Math.max(0, Math.min(100, ly)).toFixed(1)}`;
-                              })
-                              .join(' ')}
-                            fill={isSelected ? 'rgba(123, 170, 247, 0.08)' : isHovered ? 'rgba(167, 139, 250, 0.05)' : 'none'}
-                            stroke={`url(#oie-flow-grad-${obj.id})`}
-                            strokeOpacity={isSelected ? 0.45 : isHovered ? 0.35 : 0.25}
-                            strokeWidth={isSelected ? 2.6 : isHovered ? 2.2 : 1.7}
-                            strokeLinejoin="round"
-                            vectorEffect="non-scaling-stroke"
-                          />
-                          <polygon
-                            points={obj.contour
-                              .map((pt) => {
-                                const lx = ((pt.x - obj.bbox.x) / Math.max(0.01, obj.bbox.w)) * 100;
-                                const ly = ((pt.y - obj.bbox.y) / Math.max(0.01, obj.bbox.h)) * 100;
-                                return `${Math.max(0, Math.min(100, lx)).toFixed(1)},${Math.max(0, Math.min(100, ly)).toFixed(1)}`;
-                              })
-                              .join(' ')}
-                            fill="none"
-                            stroke={`url(#oie-flow-grad-${obj.id})`}
-                            strokeWidth={isSelected ? 2.6 : isHovered ? 2.2 : 1.7}
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            vectorEffect="non-scaling-stroke"
-                            className="oie-scan-flow"
-                          />
-                        </>
-                      ) : (
-                        <>
-                          <rect
-                            x="1"
-                            y="1"
-                            width="98"
-                            height="98"
-                            rx="10"
-                            ry="10"
-                            fill={isSelected ? 'rgba(123, 170, 247, 0.08)' : isHovered ? 'rgba(167, 139, 250, 0.05)' : 'none'}
-                            stroke={`url(#oie-flow-grad-${obj.id})`}
-                            strokeOpacity={isSelected ? 0.45 : isHovered ? 0.35 : 0.25}
-                            strokeWidth={isSelected ? 2.6 : isHovered ? 2.2 : 1.7}
-                            vectorEffect="non-scaling-stroke"
-                          />
-                          <rect
-                            x="1"
-                            y="1"
-                            width="98"
-                            height="98"
-                            rx="10"
-                            ry="10"
-                            fill="none"
-                            stroke={`url(#oie-flow-grad-${obj.id})`}
-                            strokeWidth={isSelected ? 2.6 : isHovered ? 2.2 : 1.7}
-                            strokeLinecap="round"
-                            vectorEffect="non-scaling-stroke"
-                            className="oie-scan-flow"
-                          />
-                        </>
-                      )}
+                      <rect
+                        x="1.5"
+                        y="1.5"
+                        width="97"
+                        height="97"
+                        rx="14"
+                        ry="14"
+                        fill={isSelected ? 'rgba(123, 170, 247, 0.08)' : isHovered ? 'rgba(167, 139, 250, 0.05)' : 'none'}
+                        stroke={`url(#oie-flow-grad-${obj.id})`}
+                        strokeOpacity={isSelected ? 0.45 : isHovered ? 0.35 : 0.25}
+                        strokeWidth={isSelected ? 2.6 : isHovered ? 2.2 : 1.7}
+                        vectorEffect="non-scaling-stroke"
+                      />
+                      <rect
+                        x="1.5"
+                        y="1.5"
+                        width="97"
+                        height="97"
+                        rx="14"
+                        ry="14"
+                        fill="none"
+                        stroke={`url(#oie-flow-grad-${obj.id})`}
+                        strokeWidth={isSelected ? 2.6 : isHovered ? 2.2 : 1.7}
+                        strokeLinecap="round"
+                        vectorEffect="non-scaling-stroke"
+                        className="oie-scan-flow"
+                      />
                     </svg>
                     {(isHovered || isSelected) && (
                       <div className="absolute -top-6 left-0 flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#1a1b1d]/95 border border-[#7baaf7]/40 shadow-md text-[11px] font-medium text-[#e3e3e3] whitespace-nowrap pointer-events-none">

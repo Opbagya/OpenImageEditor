@@ -760,15 +760,11 @@ export async function runAiEdit(
 }
 
 const DETECT_PROMPT =
-  'Detect up to 12 distinct, specific foreground/subject elements in this image with high spatial precision (e.g., sunglasses, scarf, jacket, face, hair, watch, hat, car, logo, phone — NEVER return a huge box covering the whole image or generic background). ' +
-  'Include both prominent subjects and smaller wearable/held accessories. ' +
-  'For each element, return ONLY a JSON object with: ' +
-  '"label" (1-3 words), ' +
-  '"box_2d" (tight [ymin, xmin, ymax, xmax] integers 0..1000 hugging the object edges), and ' +
-  '"contour" (12 to 20 ordered [y, x] points 0..1000 tightly tracing the exact outer silhouette/outline of that element). ' +
-  'Return ONLY a valid JSON array.';
+  'Detect up to 7 distinct foreground/subject elements in this image (e.g., sunglasses, scarf, jacket, face, car, watch, hat — never a whole-image or background box). ' +
+  'For each element, return ONLY a JSON object with "label" (1-3 words) and "box_2d" (tight [ymin, xmin, ymax, xmax] integers 0..1000). ' +
+  'Return ONLY a JSON array.';
 
-async function downscaleForVision(dataUrl: string, maxDim = 1024): Promise<string> {
+async function downscaleForVision(dataUrl: string, maxDim = 512): Promise<string> {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
@@ -893,7 +889,7 @@ export async function detectObjectsWithAi(
             parts: [{ inlineData: { mimeType: m[1], data: m[2] } }, { text: DETECT_PROMPT }]
           }
         ],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.1, maxOutputTokens: 320 }
       })
     });
     if (!res.ok) throw new Error(friendlyApiError('Google Gemini', res.status, await res.text()));
