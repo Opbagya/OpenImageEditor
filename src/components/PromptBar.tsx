@@ -204,17 +204,21 @@ export const PromptBar: React.FC<PromptBarProps> = ({
                     isSelected ? 'bg-[#7baaf7]/20 text-[#9dc0fa]' : 'text-white/80 hover:bg-white/[0.08]'
                   }`}
                 >
-                  <span className="truncate font-medium mr-2">{p.shortName}</span>
-                  <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                  <span className="w-16 shrink-0 truncate font-medium">{p.shortName}</span>
+                  <div className="flex items-center gap-2 flex-1 justify-end min-w-0" onClick={(e) => e.stopPropagation()}>
                     {hasMultipleModels ? (
-                      <div className="relative inline-flex items-center">
+                      <div className="relative inline-flex items-center w-[176px]">
                         <select
                           value={p.selectedModel || 'auto'}
                           onChange={(e) => {
                             onSelectProvider(p.id);
                             onSelectModel?.(p.id, e.target.value);
                           }}
-                          className="appearance-none bg-black/40 hover:bg-black/60 text-white/90 text-[10px] font-mono border border-white/15 rounded-lg pl-2 pr-5 py-0.5 outline-none cursor-pointer focus:border-[#7baaf7] transition max-w-[195px]"
+                          className={`w-full appearance-none text-[11px] font-mono rounded-lg pl-2.5 pr-6 py-1 outline-none cursor-pointer transition ${
+                            isSelected
+                              ? 'bg-black/35 text-white border border-white/15 focus:border-[#7baaf7]'
+                              : 'bg-transparent text-white/70 border border-transparent hover:bg-white/[0.06] hover:text-white/90'
+                          }`}
                         >
                           <option value="auto" className="bg-[#242527] text-white">
                             Auto · Smart
@@ -225,10 +229,10 @@ export const PromptBar: React.FC<PromptBarProps> = ({
                             </option>
                           ))}
                         </select>
-                        <ChevronDown className="w-3 h-3 text-white/50 absolute right-1.5 pointer-events-none" />
+                        <ChevronDown className="w-3 h-3 text-white/45 absolute right-2 pointer-events-none" />
                       </div>
                     ) : p.selectedModel ? (
-                      <span className="text-[10px] text-white/45 font-mono truncate max-w-[140px]">
+                      <span className="text-[11px] text-white/45 font-mono truncate max-w-[160px]">
                         {formatModelLabel(p.selectedModel)}
                       </span>
                     ) : null}

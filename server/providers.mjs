@@ -59,6 +59,9 @@ function buildCompositePrompt({ prompt, style, attachments = [], regions = [], q
   }
 
   sections.push(
+    'PHOTOREALISTIC SCENE INTEGRATION: Any added or modified objects, animals, or elements must match the scene’s exact camera perspective, realistic scale, background depth-of-field blur, ambient lighting direction, color temperature, contact shadows on the ground/snow, and atmospheric haze so nothing ever looks pasted-on or sticker-like.'
+  );
+  sections.push(
     'CRITICAL IDENTITY & FACE PRESERVATION: Preserve all faces 100% identically — do NOT alter facial structure, bone structure, jawline, eyes, nose, mouth, skin texture, skin tone, or likeness (unless explicitly asked). Keep all unedited details, lighting, and natural look completely unchanged outside the requested changes.'
   );
   return sections.join('\n\n');
@@ -73,12 +76,10 @@ function resolveAutoModel(providerId, configuredModel, payload = {}) {
 
   if (providerId === 'google') {
     if (attCount >= 2 || regCount >= 3 || qCount >= 2 || promptLen > 220) return 'gemini-3-pro-image';
-    if (attCount === 0 && regCount <= 1 && qCount <= 1 && promptLen < 90) return 'gemini-3.1-flash-lite-image';
     return 'gemini-3.1-flash-image';
   }
   if (providerId === 'openai') {
     if (attCount >= 2 || regCount >= 3 || qCount >= 2 || promptLen > 220) return 'gpt-image-2.6-sunburst';
-    if (attCount === 0 && regCount <= 1 && qCount <= 1 && promptLen < 90) return 'gpt-image-2.5-flare';
     return 'gpt-image-2.6-flare';
   }
   if (providerId === 'anthropic') {
@@ -439,7 +440,12 @@ export async function detectObjectsJob({ providerId, baseImageDataUrl }) {
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ inlineData: { mimeType: m[1], data: m[2] } }, { text: DETECT_PROMPT }] }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.1, maxOutputTokens: 320 }
+        generationConfig: {
+          responseMimeType: 'application/json',
+          temperature: 0.1,
+          maxOutputTokens: 1024,
+          thinkingConfig: { thinkingBudget: 0 }
+        }
       })
     });
     if (!res.ok) throw new Error(friendlyServerApiError('Google Gemini', res.status, await res.text()));
