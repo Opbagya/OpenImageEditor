@@ -12,7 +12,6 @@ import {
   Move,
   Pencil,
   ScanSearch,
-  Sparkles,
   Square,
   Trash2,
   Type,
@@ -1309,9 +1308,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               />
             ))}
 
-            {/* AI Object Segmentation Overlay (hover/tap glowing borders + drag-to-move) */}
+            {/* AI Object Segmentation Overlay (largest in back, smallest on top, 1..9 numbered) */}
             {showDetectedObjects &&
-              detectedObjects.map((obj) => {
+              [...detectedObjects]
+                .map((obj, idx) => ({ obj, num: idx + 1, area: obj.bbox.w * obj.bbox.h }))
+                .sort((a, b) => b.area - a.area)
+                .map(({ obj, num }, renderIdx) => {
                 const isSelected = obj.id === selectedObjectId;
                 const isHovered = obj.id === hoveredObjectId;
                 const preview = movedObjPreview?.id === obj.id ? movedObjPreview.bbox : null;
@@ -1347,11 +1349,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       top: `${box.y * 100}%`,
                       width: `${box.w * 100}%`,
                       height: `${box.h * 100}%`,
+                      zIndex: isSelected ? 40 : isHovered ? 30 : renderIdx + 1,
                       willChange: 'transform, left, top'
                     }}
-                    className={`absolute cursor-grab active:cursor-grabbing select-none ${
-                      isSelected ? 'z-20' : isHovered ? 'z-10' : ''
-                    }`}
+                    className="absolute cursor-grab active:cursor-grabbing select-none"
                   >
                     {/* Flowing medium-width glowing contour outline hugging the element */}
                     <svg
@@ -1407,10 +1408,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         className="oie-scan-flow"
                       />
                     </svg>
-                    {(isHovered || isSelected) && (
+                    {(isHovered || isSelected) ? (
                       <div className="absolute -top-6 left-0 flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#1a1b1d]/95 border border-[#7baaf7]/40 shadow-md text-[11px] font-medium text-[#e3e3e3] whitespace-nowrap pointer-events-none">
-                        <Sparkles className="w-2.5 h-2.5 text-[#9dc0fa]" />
+                        <span className="font-mono text-[#9dc0fa] font-semibold">{num}.</span>
                         <span>{obj.label}</span>
+                      </div>
+                    ) : (
+                      <div className="absolute top-1 left-1 flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#1a1b1d]/80 border border-white/15 text-[10px] font-mono font-semibold text-white/85 whitespace-nowrap pointer-events-none">
+                        <span>{num}</span>
                       </div>
                     )}
 

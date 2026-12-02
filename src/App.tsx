@@ -639,6 +639,22 @@ export function App() {
       else if (e.key.toLowerCase() === 'r') setActiveTool('rect');
       else if (e.key.toLowerCase() === 'l') setActiveTool('lasso');
       else if (e.key.toLowerCase() === 't') setActiveTool('text');
+      else if (
+        showDetectedObjects &&
+        detectedObjects.length > 0 &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        /^[1-9]$/.test(e.key)
+      ) {
+        const idx = Number(e.key) - 1;
+        if (idx >= 0 && idx < detectedObjects.length) {
+          e.preventDefault();
+          setSelectedObjectId(detectedObjects[idx].id);
+          setSelectedRegionId(null);
+          setSelectedAttachmentId(null);
+        }
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -832,11 +848,13 @@ export function App() {
         showToast('No distinct objects detected in this image');
         return;
       }
-      detectedCacheRef.current.set(project.baseImageDataUrl, objects);
-      setDetectedObjects(objects);
+      // Sort largest area first so smaller objects render on top and are easy to hover/click
+      const sorted = [...objects].sort((a, b) => b.bbox.w * b.bbox.h - a.bbox.w * a.bbox.h);
+      detectedCacheRef.current.set(project.baseImageDataUrl, sorted);
+      setDetectedObjects(sorted);
       setShowDetectedObjects(true);
       setSelectedObjectId(null);
-      showToast(`Detected ${objects.length} element${objects.length === 1 ? '' : 's'} — hover or tap to select`);
+      showToast(`Detected ${sorted.length} element${sorted.length === 1 ? '' : 's'} — hover, click, or press 1–${Math.min(9, sorted.length)}`);
     } catch (e) {
       showToast((e as Error).message, 'error');
     } finally {
