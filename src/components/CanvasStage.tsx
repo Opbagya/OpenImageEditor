@@ -227,7 +227,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const [drawingPoints, setDrawingPoints] = useState<Point[]>([]);
   const [isDrawing, setIsDrawing] = useState(false);
   const [dragState, setDragState] = useState<{
-    kind: 'move-att' | 'resize-att' | 'move-text' | 'move-crop' | 'resize-crop' | 'move-obj';
+    kind: 'move-att' | 'resize-att' | 'move-text' | 'resize-text' | 'move-crop' | 'resize-crop' | 'move-obj';
     id: string;
     startX: number;
     startY: number;
@@ -247,6 +247,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const [fontStyleRef, setFontStyleRef] = useState<{ dataUrl: string; name: string } | null>(null);
   const [fontDropOver, setFontDropOver] = useState(false);
   const fontFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [draggedObjCrop, setDraggedObjCrop] = useState<{ id: string; url: string } | null>(null);
+  const objCropCacheRef = useRef<Map<string, string>>(new Map());
   const [comparePos, setComparePos] = useState(50);
   const [overlayCursor, setOverlayCursor] = useState<{ x: number; y: number } | null>(null);
   const [overlayStroke, setOverlayStroke] = useState<{ points: { x: number; y: number }[]; sizeNormalized: number } | null>(null);
@@ -286,6 +288,44 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     }
   };
 
+  const extractObjectCrop = (obj: DetectedObject) => {
+    if (!baseImageDataUrl) return;
+    const cacheKey = `${baseImageDataUrl.slice(0, 48)}:${obj.id}`;
+    const cached = objCropCacheRef.current.get(cacheKey);
+    if (cached) {
+      setDraggedObjCrop({ id: obj.id, url: cached });
+      return;
+    }
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const nw = img.naturalWidth || 512;
+        const nh = img.naturalHeight || 512;
+        const sx = Math.max(0, Math.round(obj.bbox.x * nw));
+        const sy = Math.max(0, Math.round(obj.bbox.y * nh));
+        const sw = Math.max(8, Math.round(obj.bbox.w * nw));
+        const sh = Math.max(8, Math.round(obj.bbox.h * nh));
+        const scale = Math.min(1, 260 / Math.max(sw, sh));
+        const tw = Math.max(8, Math.round(sw * scale));
+        const th = Math.max(8, Math.round(sh * scale));
+        const c = document.createElement('canvas');
+        c.width = tw;
+        c.height = th;
+        const ctx = c.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, tw, th);
+          const cropUrl = c.toDataURL('image/jpeg', 0.88);
+          objCropCacheRef.current.set(cacheKey, cropUrl);
+          setDraggedObjCrop({ id: obj.id, url: cropUrl });
+        }
+      } catch {
+        // ignore
+      }
+    };
+    img.src = baseImageDataUrl;
+  };
+
   const commitTextDraft = () => {
     if (!textDraft) return;
     const trimmed = textDraft.value.trim();
@@ -294,7 +334,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       setFontStyleRef(null);
       return;
     }
-    if (textDraft.mode === 'add' && fontStyleRef && onRenderStyledText) {
+    if (fontStyleRef && onRenderStyledText) {
+      if (textDraft.mode === 'edit') {
+        onDeleteTextLayer(textDraft.id);
+      }
       onRenderStyledText({
         text: trimmed,
         x: textDraft.x,
@@ -505,6 +548,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         onUpdateTextLayer(dragState.id, {
           x: Math.max(0.02, Math.min(0.92, dragState.origX + dx)),
           y: Math.max(0.02, Math.min(0.92, dragState.origY + dy))
+        });
+      } else if (dragState.kind === 'resize-text') {
+        onUpdateTextLayer(dragState.id, {
+          fontSize: Math.round(Math.max(16, Math.min(180, dragState.origW + (dx + dy) * 140)))
         });
       } else if (dragState.kind === 'move-crop') {
         onChangeCropRect({
@@ -1230,7 +1277,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     top: `${t.y * 100}%`,
                     color: t.color,
                     backgroundColor: t.bgColor,
-                    fontSize: `clamp(11px, ${(t.fontSize / 1024) * 45}vw, 28px)`
+                    fontSize: `clamp(10px, ${(t.fontSize / 1024) * 45}vw, 120px)`
                   }}
                   className={`group absolute px-2 py-0.5 rounded font-semibold cursor-move whitespace-nowrap transition-shadow ${
                     isSel
@@ -1239,6 +1286,27 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   }`}
                 >
                   <span>{t.text}</span>
+                  {isSel && (
+                    <button
+                      type="button"
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        setDragState({
+                          kind: 'resize-text',
+                          id: t.id,
+                          startX: e.clientX,
+                          startY: e.clientY,
+                          origX: t.x,
+                          origY: t.y,
+                          origW: t.fontSize,
+                          origH: t.fontSize
+                        });
+                      }}
+                      data-tooltip="Drag to resize text"
+                      aria-label="Drag to resize text"
+                      className="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 rounded-full bg-[#7baaf7] border-2 border-[#131314] cursor-nwse-resize shadow"
+                    />
+                  )}
 
                   {/* Quick Edit / Delete pill on selected (or hovered) text layer */}
                   <div
@@ -1333,6 +1401,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       onSelectObject?.(obj.id);
                       onSelectRegion(null);
                       onSelectAttachment(null);
+                      extractObjectCrop(obj);
                       setDragState({
                         kind: 'move-obj',
                         id: obj.id,
@@ -1354,21 +1423,20 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     }}
                     className="absolute cursor-grab active:cursor-grabbing select-none"
                   >
-                    {/* Live zero-RAM pixel preview of the dragged object while moving */}
-                    {hasMoved && baseImageDataUrl && (
-                      <div className="absolute inset-0 rounded-2xl overflow-hidden opacity-85 shadow-2xl pointer-events-none">
+                    {/* Live cutout preview of the dragged object following your cursor in real time */}
+                    {hasMoved && draggedObjCrop?.id === obj.id && (
+                      <div
+                        className="absolute inset-0 rounded-2xl overflow-hidden shadow-2xl pointer-events-none"
+                        style={{
+                          WebkitMaskImage: 'radial-gradient(ellipse at center, black 62%, transparent 100%)',
+                          maskImage: 'radial-gradient(ellipse at center, black 62%, transparent 100%)'
+                        }}
+                      >
                         <img
-                          src={baseImageDataUrl}
-                          alt=""
+                          src={draggedObjCrop.url}
+                          alt={obj.label}
                           draggable={false}
-                          style={{
-                            position: 'absolute',
-                            maxWidth: 'none',
-                            width: `${(1 / Math.max(0.01, obj.bbox.w)) * 100}%`,
-                            height: `${(1 / Math.max(0.01, obj.bbox.h)) * 100}%`,
-                            left: `${-(obj.bbox.x / Math.max(0.01, obj.bbox.w)) * 100}%`,
-                            top: `${-(obj.bbox.y / Math.max(0.01, obj.bbox.h)) * 100}%`
-                          }}
+                          className="w-full h-full object-fill"
                         />
                       </div>
                     )}
@@ -1676,12 +1744,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       onClick={commitTextDraft}
                       className="px-3 py-1.5 rounded-full bg-[#7baaf7] hover:bg-[#93baf9] disabled:opacity-35 text-xs font-semibold text-[#0d1117] shrink-0 transition"
                     >
-                      {textDraft.mode === 'add' ? (fontStyleRef ? 'Render Style' : 'Add') : 'Save'}
+                      {fontStyleRef ? 'Render Style' : textDraft.mode === 'add' ? 'Add' : 'Save'}
                     </button>
                   </div>
 
-                  {textDraft.mode === 'add' && (
-                    <div className="pt-1.5 border-t border-white/10 space-y-1.5">
+                  <div className="pt-1.5 border-t border-white/10 space-y-1.5">
                       <div className="flex items-center justify-between gap-1.5">
                         <div className="flex items-center gap-1.5">
                           <button
@@ -1732,7 +1799,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         Tip: Saw a font or text style on Pinterest, Google Images, or Pexels? Search above or drag/attach its image here — we&apos;ll write your words in that exact style right here.
                       </p>
                     </div>
-                  )}
                 </div>
               </div>
             )}
@@ -1927,11 +1993,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 onClick={commitTextDraft}
                 className="px-3 py-2 rounded-xl bg-[#7baaf7] disabled:opacity-40 text-xs font-semibold text-[#0d1117] shrink-0"
               >
-                {textDraft.mode === 'add' ? (fontStyleRef ? 'Render' : 'Add') : 'Save'}
+                {fontStyleRef ? 'Render' : textDraft.mode === 'add' ? 'Add' : 'Save'}
               </button>
             </div>
-            {textDraft.mode === 'add' && (
-              <div className="pt-1.5 border-t border-white/10 space-y-1.5">
+            <div className="pt-1.5 border-t border-white/10 space-y-1.5">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <button
                     type="button"
@@ -1970,7 +2035,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   Tip: Saw a font style on Pinterest, Google Images, or Pexels? Search above or attach its image here — we&apos;ll write your words in that exact style.
                 </p>
               </div>
-            )}
           </div>
         </div>
       )}
