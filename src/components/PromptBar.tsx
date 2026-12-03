@@ -420,7 +420,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
                     >
                       <span className="font-medium">{ag.name}</span>
                       <div className="flex items-center gap-2">
-                        <span className="text-[10.5px] text-emerald-400/85">Warm</span>
+                        <span className="text-[10.5px] text-emerald-400/85">Ready</span>
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                       </div>
                     </button>
