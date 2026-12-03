@@ -370,6 +370,18 @@ const DETECT_PROMPT =
   'For each distinct subject, return ONLY a JSON object with "label" (1-3 words) and "box_2d" (tight [ymin, xmin, ymax, xmax] integers 0..1000). ' +
   'Return ONLY a JSON array.';
 
+function buildDetectPrompt(knownTexts) {
+  const clean = Array.isArray(knownTexts)
+    ? knownTexts.map((t) => String(t || '').trim()).filter(Boolean).slice(0, 5)
+    : [];
+  if (!clean.length) return DETECT_PROMPT;
+  return (
+    `${DETECT_PROMPT} ` +
+    `ALSO detect ONLY these user-generated text overlays if visible in the image: ${clean.map((t) => `"${t}"`).join(', ')} ` +
+    `(include each visible one with its tight box_2d and label so the user can move or remove it; NEVER detect unrelated background signs or random text).`
+  );
+}
+
 function parseDetectedObjectsServer(rawText) {
   const cleaned = String(rawText || '')
     .trim()
@@ -424,7 +436,7 @@ function parseDetectedObjectsServer(rawText) {
   return results;
 }
 
-export async function detectObjectsJob({ providerId, baseImageDataUrl }) {
+export async function detectObjectsJob({ providerId, baseImageDataUrl, knownTexts }) {
   const vault = await readVaultRaw();
   const pid = String(providerId || vault.activeProvider || 'google');
   const effectiveId = pid.startsWith('agent:') ? 'google' : pid;
@@ -434,6 +446,7 @@ export async function detectObjectsJob({ providerId, baseImageDataUrl }) {
 
   const m = String(baseImageDataUrl || '').match(/^data:([^;]+);base64,(.+)$/);
   if (!m) throw new Error('Invalid image for object scan.');
+  const promptText = buildDetectPrompt(knownTexts);
 
   if (effectiveId === 'google' || (effectiveId === 'custom' && cfg.customKey?.format === 'google-gemini')) {
     const addr = effectiveId === 'custom' ? String(cfg.customKey?.address || '').replace(/\/$/, '') : 'https://generativelanguage.googleapis.com/v1beta';
@@ -442,7 +455,7 @@ export async function detectObjectsJob({ providerId, baseImageDataUrl }) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
       body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ inlineData: { mimeType: m[1], data: m[2] } }, { text: DETECT_PROMPT }] }],
+        contents: [{ role: 'user', parts: [{ inlineData: { mimeType: m[1], data: m[2] } }, { text: promptText }] }],
         generationConfig: {
           responseMimeType: 'application/json',
           temperature: 0.1,

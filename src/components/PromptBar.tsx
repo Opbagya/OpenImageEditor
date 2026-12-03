@@ -227,87 +227,122 @@ export const PromptBar: React.FC<PromptBarProps> = ({
             <div className="space-y-1">
               {providers.map((p) => {
                 const isSelected = p.id === activeProviderId;
-                const tiers = PROVIDER_TIERS[p.id];
+                const isReady = Boolean(p.configured);
+                const modelList = p.models || [];
                 const currentModel = p.selectedModel || 'auto';
                 const currentTier = tierForModel(p.id, currentModel);
-                const activeTierMeta = tiers?.find((t) => t.model === currentModel) || tiers?.[0];
-                const isTierExpanded = isSelected && tierPickerFor === p.id && Boolean(tiers);
+                const isTierExpanded = isSelected && isReady && tierPickerFor === p.id && modelList.length > 0;
 
                 return (
                   <div
                     key={p.id}
                     onClick={() => {
+                      if (!isReady) return;
                       onSelectProvider(p.id);
                       if (tierPickerFor && tierPickerFor !== p.id) setTierPickerFor(null);
                     }}
-                    className={`rounded-xl px-2.5 py-2 cursor-pointer transition ${
-                      isSelected
-                        ? 'bg-[#282a2e] border border-white/12'
-                        : 'border border-transparent hover:bg-white/[0.05]'
+                    className={`rounded-xl px-2.5 py-2 transition ${
+                      !isReady
+                        ? 'opacity-55 cursor-default border border-transparent'
+                        : isSelected
+                          ? 'bg-[#282a2e] border border-white/12 cursor-pointer'
+                          : 'border border-transparent hover:bg-white/[0.05] cursor-pointer'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className={`text-[13px] font-medium ${isSelected ? 'text-white' : 'text-white/70'}`}>
+                      <span className={`text-[13px] font-medium ${isSelected && isReady ? 'text-white' : 'text-white/75'}`}>
                         {p.shortName}
                       </span>
 
                       <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
-                        {tiers ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onSelectProvider(p.id);
-                              setTierPickerFor((curr) => (curr === p.id && isSelected ? null : p.id));
-                            }}
-                            className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium transition ${
-                              isSelected
-                                ? 'bg-white/[0.08] hover:bg-white/[0.14] text-[#9dc0fa] border border-white/10'
-                                : 'text-white/45 hover:text-white/75'
-                            }`}
-                          >
-                            <span>{currentTier}</span>
-                            <ChevronDown
-                              className={`w-3 h-3 transition-transform ${isTierExpanded ? 'rotate-180' : ''}`}
-                            />
-                          </button>
-                        ) : null}
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                            p.configured ? 'bg-emerald-400' : 'bg-white/20'
-                          }`}
-                          title={p.configured ? 'Configured & ready' : 'Not configured'}
-                        />
-                      </div>
-                    </div>
-
-                    {/* 4-way segmented control shown ONLY when user clicks on Auto / tier trigger */}
-                    {isTierExpanded && tiers && (
-                      <div className="mt-2.5 pt-2 border-t border-white/10 space-y-1.5" onClick={(e) => e.stopPropagation()}>
-                        <div className="grid grid-cols-4 gap-1 p-0.5 rounded-xl bg-black/35 border border-white/10">
-                          {tiers.map((t) => {
-                            const active = currentTier === t.tier;
-                            return (
+                        {!isReady ? (
+                          <div className="flex items-center gap-1.5">
+                            <span className="w-1.5 h-1.5 rounded-full bg-white/25 shrink-0" />
+                            <span className="text-[11px] text-white/45">Not set</span>
+                          </div>
+                        ) : (
+                          <>
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" title="Configured & ready" />
+                            {modelList.length > 0 && (
                               <button
-                                key={t.tier}
                                 type="button"
                                 onClick={() => {
                                   onSelectProvider(p.id);
-                                  onSelectModel?.(p.id, t.model);
+                                  setTierPickerFor((curr) => (curr === p.id && isSelected ? null : p.id));
                                 }}
-                                className={`py-1 rounded-lg text-[11px] font-medium transition ${
-                                  active
-                                    ? 'bg-[#7baaf7] text-[#0d1117] font-semibold shadow-sm'
-                                    : 'text-white/65 hover:text-white hover:bg-white/[0.06]'
+                                className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium transition ${
+                                  isSelected
+                                    ? 'bg-white/[0.08] hover:bg-white/[0.14] text-white border border-white/10'
+                                    : 'text-white/60 hover:text-white/85'
                                 }`}
                               >
-                                {t.tier}
+                                <span>{currentTier}</span>
+                                <ChevronDown
+                                  className={`w-3 h-3 transition-transform ${isTierExpanded ? 'rotate-180' : ''}`}
+                                />
                               </button>
-                            );
-                          })}
-                        </div>
-                        {activeTierMeta && (
-                          <p className="text-[10.5px] text-white/55 px-0.5 truncate">{activeTierMeta.hint}</p>
+                            )}
+                          </>
                         )}
+                      </div>
+                    </div>
+
+                    {/* Scalable dynamic model list shown ONLY for configured & active provider when clicked */}
+                    {isTierExpanded && (
+                      <div className="mt-2 pt-2 border-t border-white/10 space-y-0.5" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelectProvider(p.id);
+                            onSelectModel?.(p.id, 'auto');
+                          }}
+                          className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-left transition ${
+                            currentModel === 'auto'
+                              ? 'bg-[#7baaf7]/15 text-white'
+                              : 'text-white/75 hover:bg-white/[0.06]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className={`text-[11px] w-3 shrink-0 ${currentModel === 'auto' ? 'text-[#7baaf7]' : 'text-transparent'}`}>
+                              ✓
+                            </span>
+                            <span className="text-xs font-medium">Auto</span>
+                          </div>
+                          <span className="text-[10.5px] text-white/55 truncate">Smart · Picks best model per edit</span>
+                        </button>
+
+                        {modelList.map((m) => {
+                          const active = currentModel === m;
+                          const tag = MODEL_TAGS[m];
+                          const shortName = m.replace('-20250514', '').replace('-latest', '');
+                          return (
+                            <button
+                              key={m}
+                              type="button"
+                              onClick={() => {
+                                onSelectProvider(p.id);
+                                onSelectModel?.(p.id, m);
+                              }}
+                              className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-left transition ${
+                                active
+                                  ? 'bg-[#7baaf7]/15 text-white'
+                                  : 'text-white/80 hover:bg-white/[0.06]'
+                              }`}
+                            >
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className={`text-[11px] w-3 shrink-0 ${active ? 'text-[#7baaf7]' : 'text-transparent'}`}>
+                                  ✓
+                                </span>
+                                <span className="text-[11.5px] font-mono truncate">{shortName}</span>
+                              </div>
+                              {tag && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-white/[0.07] text-white/65 shrink-0">
+                                  {tag}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
                       </div>
                     )}
                   </div>

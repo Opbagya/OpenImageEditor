@@ -842,9 +842,21 @@ export function App() {
     }
     setIsScanningObjects(true);
     try {
+      const knownTexts = Array.from(
+        new Set(
+          project.history
+            .slice(0, project.historyIndex + 1)
+            .map((v) => {
+              const m = String(v.label || '').match(/^Text:\s*"(.+?)"$/);
+              return m ? m[1].trim() : '';
+            })
+            .filter(Boolean)
+        )
+      );
       const objects = await detectObjectsWithAi(serverAvailable, {
         providerId: selectedAgentId ? `agent:${selectedAgentId}` : providersState?.activeProvider || 'google',
-        baseImageDataUrl: project.baseImageDataUrl
+        baseImageDataUrl: project.baseImageDataUrl,
+        knownTexts
       });
       if (!objects.length) {
         showToast('No distinct objects detected in this image');

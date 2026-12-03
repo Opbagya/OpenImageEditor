@@ -768,6 +768,16 @@ const DETECT_PROMPT =
   'For each distinct subject, return ONLY a JSON object with "label" (1-3 words) and "box_2d" (tight [ymin, xmin, ymax, xmax] integers 0..1000). ' +
   'Return ONLY a JSON array.';
 
+function buildDetectPrompt(knownTexts?: string[]): string {
+  const clean = (knownTexts || []).map((t) => String(t || '').trim()).filter(Boolean).slice(0, 5);
+  if (!clean.length) return DETECT_PROMPT;
+  return (
+    `${DETECT_PROMPT} ` +
+    `ALSO detect ONLY these user-generated text overlays if visible in the image: ${clean.map((t) => `"${t}"`).join(', ')} ` +
+    `(include each visible one with its tight box_2d and label so the user can move or remove it; NEVER detect unrelated background signs or random text).`
+  );
+}
+
 async function downscaleForVision(dataUrl: string, maxDim = 640): Promise<string> {
   return new Promise((resolve) => {
     const img = new Image();
@@ -854,15 +864,20 @@ function parseDetectedObjects(rawText: string): DetectedObject[] {
 
 export async function detectObjectsWithAi(
   serverAvailable: boolean,
-  payload: { providerId?: string; baseImageDataUrl: string }
+  payload: { providerId?: string; baseImageDataUrl: string; knownTexts?: string[] }
 ): Promise<DetectedObject[]> {
   const compactImage = await downscaleForVision(payload.baseImageDataUrl);
+  const promptText = buildDetectPrompt(payload.knownTexts);
 
   if (serverAvailable) {
     const res = await fetch('/api/detect-objects', {
       method: 'POST',
       headers: headersWithPin({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ providerId: payload.providerId, baseImageDataUrl: compactImage })
+      body: JSON.stringify({
+        providerId: payload.providerId,
+        baseImageDataUrl: compactImage,
+        knownTexts: payload.knownTexts || []
+      })
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Could not scan objects');
@@ -890,7 +905,7 @@ export async function detectObjectsWithAi(
         contents: [
           {
             role: 'user',
-            parts: [{ inlineData: { mimeType: m[1], data: m[2] } }, { text: DETECT_PROMPT }]
+            parts: [{ inlineData: { mimeType: m[1], data: m[2] } }, { text: promptText }]
           }
         ],
         generationConfig: {
