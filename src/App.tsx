@@ -358,16 +358,17 @@ export function App() {
       const targetProviderId = selectedAgentId ? `agent:${selectedAgentId}` : providersState?.activeProvider || 'google';
       const [fastBase, fastFontRef] = await Promise.all([
         compressForAi(project.baseImageDataUrl, 1280, 'image/jpeg', 0.86),
-        compressForAi(fontRefDataUrl, 768, 'image/jpeg', 0.85)
+        compressForAi(fontRefDataUrl, 1024, 'image/jpeg', 0.92)
       ]);
       const px = Math.round(x * 100);
       const py = Math.round(y * 100);
       const ny = Math.round(y * 1000);
       const nx = Math.round(x * 1000);
       const stylePrompt =
-        `Place and render the exact text "${text}" onto the base image centered near x=${px}%, y=${py}% (normalized point=[${ny}, ${nx}] in 0..1000). ` +
-        `Match the EXACT typography, font style, lettering shape, colors, texture, stroke/outline, glow/shadow, and graphic aesthetic shown in @fontref. ` +
-        `Do NOT copy any unrelated background or other words from @fontref — render ONLY the user's words "${text}" seamlessly onto the base image at that spot, while keeping all faces and unedited regions 100% unchanged.`;
+        `TYPOGRAPHY STYLE TRANSFER: Render the exact text "${text}" onto the base image centered near x=${px}%, y=${py}% (normalized point=[${ny}, ${nx}] in 0..1000). ` +
+        `You MUST faithfully copy the EXACT lettering style shown in @fontref: replicate its exact letter shapes, mixed/varied fonts or ransom-note/cutout/hand-drawn/calligraphy/3D/chrome/brush style, exact color palette per letter or word, textures, outlines, stickers/accents, tilt, and graphic finish. ` +
+        `Do NOT substitute a generic sans-serif or generic neon glow font—the rendered letters for "${text}" must look unmistakably like they belong to the exact same design set as @fontref. ` +
+        `Ignore any white/plain background behind the letters in @fontref (render ONLY the styled letters "${text}" directly onto the scene), and keep all faces and unedited regions of the base image 100% unchanged.`;
 
       const res = await runAiEdit(serverAvailable, {
         providerId: targetProviderId,

@@ -69,17 +69,19 @@ function buildCompositePrompt({ prompt, style, attachments = [], regions = [], q
 
 function resolveAutoModel(providerId, configuredModel, payload = {}) {
   if (configuredModel && configuredModel !== 'auto') return configuredModel;
-  const attCount = Array.isArray(payload.attachments) ? payload.attachments.length : 0;
+  const attList = Array.isArray(payload.attachments) ? payload.attachments : [];
+  const attCount = attList.length;
+  const hasFontTransfer = attList.some((a) => a?.tag === '@fontref');
   const regCount = Array.isArray(payload.regions) ? payload.regions.length : 0;
   const qCount = Array.isArray(payload.queue) ? payload.queue.length : 0;
   const promptLen = String(payload.prompt || '').trim().length;
 
   if (providerId === 'google') {
-    if (attCount >= 2 || regCount >= 3 || qCount >= 2 || promptLen > 220) return 'gemini-3-pro-image';
+    if (hasFontTransfer || attCount >= 2 || regCount >= 3 || qCount >= 2 || promptLen > 220) return 'gemini-3-pro-image';
     return 'gemini-3.1-flash-image';
   }
   if (providerId === 'openai') {
-    if (attCount >= 2 || regCount >= 3 || qCount >= 2 || promptLen > 220) return 'gpt-image-2.6-sunburst';
+    if (hasFontTransfer || attCount >= 2 || regCount >= 3 || qCount >= 2 || promptLen > 220) return 'gpt-image-2.6-sunburst';
     return 'gpt-image-2.6-flare';
   }
   if (providerId === 'anthropic') {
