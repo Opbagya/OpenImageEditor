@@ -1,6 +1,7 @@
 import type {
   AgentBridgeInfo,
   AttachmentItem,
+  BBox,
   CustomApiFormat,
   CustomKeyConfig,
   DetectedObject,
@@ -768,7 +769,18 @@ const DETECT_PROMPT =
   'For each distinct subject, return ONLY a JSON object with "label" (1-3 words) and "box_2d" (tight [ymin, xmin, ymax, xmax] integers 0..1000). ' +
   'Return ONLY a JSON array.';
 
-function buildDetectPrompt(knownTexts?: string[]): string {
+function buildDetectPrompt(knownTexts?: string[], targetBbox?: BBox): string {
+  if (targetBbox) {
+    const ymin = Math.round(targetBbox.y * 1000);
+    const xmin = Math.round(targetBbox.x * 1000);
+    const ymax = Math.round((targetBbox.y + targetBbox.h) * 1000);
+    const xmax = Math.round((targetBbox.x + targetBbox.w) * 1000);
+    return (
+      `The user highlighted a missed object inside region box_2d=[${ymin}, ${xmin}, ${ymax}, ${xmax}] (normalized 0..1000). ` +
+      `Identify ONLY that 1 specific object/subject inside or overlapping that region. ` +
+      `Return ONLY a JSON array with 1 object: [{"label": "1-3 words", "box_2d": [ymin, xmin, ymax, xmax]}].`
+    );
+  }
   const clean = (knownTexts || []).map((t) => String(t || '').trim()).filter(Boolean).slice(0, 5);
   if (!clean.length) return DETECT_PROMPT;
   return (
@@ -864,10 +876,10 @@ function parseDetectedObjects(rawText: string): DetectedObject[] {
 
 export async function detectObjectsWithAi(
   serverAvailable: boolean,
-  payload: { providerId?: string; baseImageDataUrl: string; knownTexts?: string[] }
+  payload: { providerId?: string; baseImageDataUrl: string; knownTexts?: string[]; targetBbox?: BBox }
 ): Promise<DetectedObject[]> {
   const compactImage = await downscaleForVision(payload.baseImageDataUrl);
-  const promptText = buildDetectPrompt(payload.knownTexts);
+  const promptText = buildDetectPrompt(payload.knownTexts, payload.targetBbox);
 
   if (serverAvailable) {
     const res = await fetch('/api/detect-objects', {
@@ -876,7 +888,8 @@ export async function detectObjectsWithAi(
       body: JSON.stringify({
         providerId: payload.providerId,
         baseImageDataUrl: compactImage,
-        knownTexts: payload.knownTexts || []
+        knownTexts: payload.knownTexts || [],
+        targetBbox: payload.targetBbox
       })
     });
     const data = await res.json();

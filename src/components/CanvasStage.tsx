@@ -96,10 +96,11 @@ interface CanvasStageProps {
   isScanningObjects?: boolean;
   selectedObjectId?: string | null;
   onScanObjects?: () => void;
+  onScanRegion?: (bbox: BBox) => Promise<void>;
   onSelectObject?: (id: string | null) => void;
   onEditDetectedObject?: (obj: DetectedObject) => void;
   onRemoveDetectedObject?: (obj: DetectedObject) => void;
-  onMoveDetectedObject?: (obj: DetectedObject, nextBbox: BBox) => void;
+  onMoveDetectedObject?: (obj: DetectedObject, nextBbox: BBox, advice?: string) => void;
   onOpenFontSearch?: (source: 'pinterest' | 'google' | 'pexels', onPicked: (dataUrl: string, name: string) => void) => void;
   onRenderStyledText?: (opts: { text: string; x: number; y: number; fontRefDataUrl: string; fontRefName: string }) => void;
   onResolveFontDropUrl?: (url: string) => Promise<string | null>;
@@ -174,6 +175,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   isScanningObjects = false,
   selectedObjectId = null,
   onScanObjects,
+  onScanRegion,
   onSelectObject,
   onEditDetectedObject,
   onRemoveDetectedObject,
@@ -227,7 +229,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const [drawingPoints, setDrawingPoints] = useState<Point[]>([]);
   const [isDrawing, setIsDrawing] = useState(false);
   const [dragState, setDragState] = useState<{
-    kind: 'move-att' | 'resize-att' | 'move-text' | 'resize-text' | 'move-crop' | 'resize-crop' | 'move-obj';
+    kind: 'move-att' | 'resize-att' | 'move-text' | 'resize-text' | 'move-crop' | 'resize-crop' | 'move-obj' | 'resize-obj';
     id: string;
     startX: number;
     startY: number;
@@ -249,6 +251,22 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const fontFileInputRef = useRef<HTMLInputElement | null>(null);
   const [draggedObjCrop, setDraggedObjCrop] = useState<{ id: string; url: string } | null>(null);
   const objCropCacheRef = useRef<Map<string, string>>(new Map());
+  const [moveAdvice, setMoveAdvice] = useState('');
+  const [scanBrushActive, setScanBrushActive] = useState(false);
+  const [scanBrushDrawing, setScanBrushDrawing] = useState(false);
+  const [scanBrushPoints, setScanBrushPoints] = useState<Point[]>([]);
+  const [scanBrushBbox, setScanBrushBbox] = useState<BBox | null>(null);
+
+  useEffect(() => {
+    if (!showDetectedObjects) {
+      setScanBrushActive(false);
+      setScanBrushDrawing(false);
+      setScanBrushPoints([]);
+      setScanBrushBbox(null);
+      setMovedObjPreview(null);
+      setMoveAdvice('');
+    }
+  }, [showDetectedObjects]);
   const [comparePos, setComparePos] = useState(50);
   const [overlayCursor, setOverlayCursor] = useState<{ x: number; y: number } | null>(null);
   const [overlayStroke, setOverlayStroke] = useState<{ points: { x: number; y: number }[]; sizeNormalized: number } | null>(null);
@@ -478,6 +496,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
     const pt = toNorm(e.clientX, e.clientY);
 
+    if (showDetectedObjects && scanBrushActive) {
+      tryCapturePointer(e.currentTarget, e.pointerId);
+      setScanBrushDrawing(true);
+      setScanBrushBbox(null);
+      setScanBrushPoints([pt]);
+      return;
+    }
+
     if (activeTool === 'select') {
       onSelectAttachment(null);
       onSelectRegion(null);
@@ -575,7 +601,23 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             h: dragState.origH
           }
         });
+      } else if (dragState.kind === 'resize-obj') {
+        setMovedObjPreview({
+          id: dragState.id,
+          bbox: {
+            x: dragState.origX,
+            y: dragState.origY,
+            w: Math.max(0.05, Math.min(1 - dragState.origX, dragState.origW + dx)),
+            h: Math.max(0.05, Math.min(1 - dragState.origY, dragState.origH + dy))
+          }
+        });
       }
+      return;
+    }
+
+    if (scanBrushDrawing) {
+      const pt = toNorm(e.clientX, e.clientY);
+      setScanBrushPoints((prev) => [...prev, pt]);
       return;
     }
 
@@ -592,6 +634,18 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     panDragRef.current = null;
     if (dragState) {
       setDragState(null);
+      return;
+    }
+    if (scanBrushDrawing) {
+      setScanBrushDrawing(false);
+      if (scanBrushPoints.length >= 2) {
+        const bbox = computeBBox(scanBrushPoints);
+        if (bbox.w > 0.02 && bbox.h > 0.02) {
+          setScanBrushBbox(bbox);
+        } else {
+          setScanBrushPoints([]);
+        }
+      }
       return;
     }
     if (!isDrawing) return;
@@ -648,11 +702,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       : null;
 
   const popoverPlacement = activeTarget
-    ? activeTarget.anchorY <= 0.66
+    ? activeTarget.anchorY <= 0.74
       ? 'below'
-      : activeTarget.topY >= 0.24
-        ? 'above'
-        : 'inside-top'
+      : 'above'
     : 'below';
 
   const aspectRatio = canvasWidth / Math.max(1, canvasHeight);
@@ -786,6 +838,28 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               >
                 {isScanningObjects ? <Loader2 className="w-4 h-4 animate-spin text-[#9dc0fa]" /> : <ScanSearch className="w-4 h-4" />}
               </button>
+              {showDetectedObjects && onScanRegion && (
+                <button
+                  type="button"
+                  disabled={isScanningObjects}
+                  data-tooltip={scanBrushActive ? 'Exit highlight brush' : 'Highlight missed object to scan'}
+                  data-tooltip-pos="right"
+                  aria-label="Highlight missed object to scan"
+                  onClick={() => {
+                    setScanBrushActive((v) => !v);
+                    setScanBrushPoints([]);
+                    setScanBrushBbox(null);
+                  }}
+                  className={`relative p-2 rounded-xl transition ${
+                    scanBrushActive
+                      ? 'bg-amber-400/20 text-amber-300 border border-amber-400/45 shadow-[0_0_10px_rgba(251,191,36,0.25)]'
+                      : 'text-white/75 hover:bg-white/[0.08] hover:text-white disabled:opacity-50'
+                  }`}
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-amber-300" />
+                </button>
+              )}
             </>
           )}
 
@@ -1388,7 +1462,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 const box = preview || obj.bbox;
                 const hasMoved =
                   preview !== null &&
-                  (Math.abs(preview.x - obj.bbox.x) > 0.015 || Math.abs(preview.y - obj.bbox.y) > 0.015);
+                  (Math.abs(preview.x - obj.bbox.x) > 0.015 ||
+                    Math.abs(preview.y - obj.bbox.y) > 0.015 ||
+                    Math.abs(preview.w - obj.bbox.w) > 0.015 ||
+                    Math.abs(preview.h - obj.bbox.h) > 0.015);
 
                 return (
                   <div
@@ -1506,38 +1583,88 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     )}
 
                     {isSelected && (
+                      <button
+                        type="button"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          extractObjectCrop(obj);
+                          setDragState({
+                            kind: 'resize-obj',
+                            id: obj.id,
+                            startX: e.clientX,
+                            startY: e.clientY,
+                            origX: box.x,
+                            origY: box.y,
+                            origW: box.w,
+                            origH: box.h
+                          });
+                        }}
+                        data-tooltip="Drag to resize object"
+                        aria-label="Drag to resize object"
+                        className="absolute -bottom-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#7baaf7] border-2 border-[#131314] cursor-nwse-resize shadow z-30"
+                      />
+                    )}
+
+                    {isSelected && (
                       <div
                         data-overlay-interactive="true"
                         onPointerDown={(e) => e.stopPropagation()}
-                        className="absolute left-1/2 -translate-x-1/2 -bottom-10 flex items-center gap-1 p-1 rounded-full bg-[#1a1b1d]/95 border border-white/15 shadow-xl whitespace-nowrap z-30"
+                        className={`absolute left-1/2 -translate-x-1/2 z-30 ${
+                          box.y + box.h > 0.72
+                            ? hasMoved
+                              ? '-top-24'
+                              : '-top-12'
+                            : hasMoved
+                              ? '-bottom-24'
+                              : '-bottom-11'
+                        }`}
                       >
                         {hasMoved ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (preview) onMoveDetectedObject?.(obj, preview);
-                                setMovedObjPreview(null);
+                          <div className="w-[260px] rounded-2xl bg-[#1a1b1d]/95 backdrop-blur-xl border border-white/15 p-2 shadow-2xl space-y-1.5">
+                            <input
+                              type="text"
+                              value={moveAdvice}
+                              onChange={(e) => setMoveAdvice(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && preview) {
+                                  e.preventDefault();
+                                  onMoveDetectedObject?.(obj, preview, moveAdvice);
+                                  setMovedObjPreview(null);
+                                  setMoveAdvice('');
+                                }
                               }}
-                              className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#7baaf7] hover:bg-[#93baf9] text-[#0d1117] text-[11px] font-semibold"
-                            >
-                              <Move className="w-3 h-3" />
-                              <span>Blend Here</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setMovedObjPreview(null);
-                              }}
-                              className="px-2 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-[11px] text-white/80"
-                            >
-                              Reset
-                            </button>
-                          </>
+                              placeholder="Advice (optional): e.g. blend behind snow..."
+                              className="w-full bg-black/35 border border-white/10 rounded-xl px-2.5 py-1.5 text-[11px] text-white placeholder:text-white/40 outline-none focus:border-[#7baaf7]"
+                            />
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setMovedObjPreview(null);
+                                  setMoveAdvice('');
+                                }}
+                                className="px-2.5 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-[11px] text-white/80"
+                              >
+                                Reset
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (preview) onMoveDetectedObject?.(obj, preview, moveAdvice);
+                                  setMovedObjPreview(null);
+                                  setMoveAdvice('');
+                                }}
+                                className="flex items-center gap-1 px-3 py-1 rounded-full bg-[#7baaf7] hover:bg-[#93baf9] text-[#0d1117] text-[11px] font-semibold"
+                              >
+                                <Move className="w-3 h-3" />
+                                <span>Blend Here</span>
+                              </button>
+                            </div>
+                          </div>
                         ) : (
-                          <>
+                          <div className="flex items-center gap-1 p-1 rounded-full bg-[#1a1b1d]/95 border border-white/15 shadow-xl whitespace-nowrap">
                             <button
                               type="button"
                               onClick={(e) => {
@@ -1560,13 +1687,71 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                               <Trash2 className="w-3 h-3" />
                               <span>Remove</span>
                             </button>
-                          </>
+                          </div>
                         )}
                       </div>
                     )}
                   </div>
                 );
               })}
+
+            {/* Temporary Scan Brush stroke + "Scan this" button (zero cost until clicked) */}
+            {showDetectedObjects && scanBrushPoints.length >= 2 && (
+              <>
+                <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none z-40">
+                  <polyline
+                    points={scanBrushPoints.map((p) => `${(p.x * 1000).toFixed(1)},${(p.y * 1000).toFixed(1)}`).join(' ')}
+                    fill="rgba(251, 191, 36, 0.14)"
+                    stroke="#fbbf24"
+                    strokeWidth={3}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                </svg>
+                {scanBrushBbox && (
+                  <div
+                    data-overlay-interactive="true"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    style={{
+                      left: `${Math.min(82, Math.max(18, (scanBrushBbox.x + scanBrushBbox.w / 2) * 100))}%`,
+                      top:
+                        scanBrushBbox.y + scanBrushBbox.h > 0.78
+                          ? `${Math.max(4, scanBrushBbox.y * 100 - 8)}%`
+                          : `${Math.min(92, (scanBrushBbox.y + scanBrushBbox.h) * 100 + 2)}%`
+                    }}
+                    className="absolute -translate-x-1/2 z-50 flex items-center gap-1 p-1 rounded-full bg-[#1a1b1d]/95 border border-amber-400/45 shadow-xl whitespace-nowrap"
+                  >
+                    <button
+                      type="button"
+                      disabled={isScanningObjects}
+                      onClick={async () => {
+                        const b = scanBrushBbox;
+                        setScanBrushPoints([]);
+                        setScanBrushBbox(null);
+                        setScanBrushActive(false);
+                        await onScanRegion?.(b);
+                      }}
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-400 hover:bg-amber-300 text-[#0d1117] text-[11px] font-semibold"
+                    >
+                      <ScanSearch className="w-3 h-3" />
+                      <span>Scan this</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setScanBrushPoints([]);
+                        setScanBrushBbox(null);
+                      }}
+                      aria-label="Cancel highlight"
+                      className="p-1 rounded-full hover:bg-white/10 text-white/70 hover:text-white"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
 
             {/* Crop Overlay */}
             {activeTool === 'crop' && (
@@ -1815,17 +2000,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         transform: `translateX(-50%) scale(${1 / Math.max(0.25, zoom)})`,
                         transformOrigin: 'bottom center'
                       }
-                    : popoverPlacement === 'inside-top'
-                      ? {
-                          top: `${Math.min(52, Math.max(10, activeTarget.topY * 100 + 6))}%`,
-                          transform: `translateX(-50%) scale(${1 / Math.max(0.25, zoom)})`,
-                          transformOrigin: 'top center'
-                        }
-                      : {
-                          top: `${Math.min(94, activeTarget.anchorY * 100 + 2)}%`,
-                          transform: `translateX(-50%) scale(${1 / Math.max(0.25, zoom)})`,
-                          transformOrigin: 'top center'
-                        })
+                    : {
+                        top: `${Math.min(94, activeTarget.anchorY * 100 + 2)}%`,
+                        transform: `translateX(-50%) scale(${1 / Math.max(0.25, zoom)})`,
+                        transformOrigin: 'top center'
+                      })
                 }}
                 className="hidden md:block absolute z-30 w-[390px] max-w-[92vw]"
               >

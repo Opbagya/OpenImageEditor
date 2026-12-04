@@ -908,18 +908,57 @@ export function App() {
     await handleExecuteEdit(`Remove the ${obj.label} cleanly and fill the background naturally.`, [reg]);
   };
 
-  const handleMoveDetectedObject = async (obj: DetectedObject, nextBbox: BBox) => {
+  const handleScanRegion = async (bbox: BBox) => {
+    if (!project.baseImageDataUrl) return;
+    setIsScanningObjects(true);
+    try {
+      const found = await detectObjectsWithAi(serverAvailable, {
+        providerId: selectedAgentId ? `agent:${selectedAgentId}` : providersState?.activeProvider || 'google',
+        baseImageDataUrl: project.baseImageDataUrl,
+        targetBbox: bbox
+      });
+      if (!found.length) {
+        showToast('Could not identify an object in that highlighted spot', 'error');
+        return;
+      }
+      const added = found[0];
+      setDetectedObjects((prev) => {
+        const merged = [...prev, added].sort((a, b) => b.bbox.w * b.bbox.h - a.bbox.w * a.bbox.h);
+        if (project.baseImageDataUrl) {
+          detectedCacheRef.current.set(project.baseImageDataUrl, merged);
+        }
+        return merged;
+      });
+      setShowDetectedObjects(true);
+      setSelectedObjectId(added.id);
+      showToast(`Detected "${added.label}" — drag, resize, or edit`);
+    } catch (e) {
+      showToast((e as Error).message, 'error');
+    } finally {
+      setIsScanningObjects(false);
+    }
+  };
+
+  const handleMoveDetectedObject = async (obj: DetectedObject, nextBbox: BBox, advice?: string) => {
     const srcReg = {
-      ...objectToRectRegion(obj, `Original spot of ${obj.label} — remove it here and reconstruct the background naturally.`),
-      label: `Original ${obj.label} (remove)`
+      ...objectToRectRegion(
+        obj,
+        `COMPLETELY ERASE ${obj.label} from this original spot and fill ONLY with seamless natural surrounding background texture. NEVER invent new objects or buildings here.`
+      ),
+      label: `Original ${obj.label} (ERASE & FILL BACKGROUND)`
     };
+    const toW = Math.round(nextBbox.w * 100);
+    const toH = Math.round(nextBbox.h * 100);
+    const scalePct = Math.round(
+      Math.sqrt((nextBbox.w * nextBbox.h) / Math.max(0.0001, obj.bbox.w * obj.bbox.h)) * 100
+    );
     const dstReg = {
       ...objectToRectRegion(
         { ...obj, bbox: nextBbox },
-        `Target destination — place and seamlessly blend ${obj.label} right here.`
+        `Place the moved ${obj.label} right here (width=${toW}%, height=${toH}%, ~${scalePct}% scale) and blend seamlessly.`
       ),
       id: `reg-obj-dst-${Date.now()}`,
-      label: `Target for ${obj.label} (blend here)`
+      label: `Target for ${obj.label} (MOVE HERE)`
     };
     const moveRegions = [srcReg, dstReg];
     setProject((p) => ({ ...p, regions: moveRegions }));
@@ -929,9 +968,13 @@ export function App() {
     const fromY = Math.round((obj.bbox.y + obj.bbox.h / 2) * 100);
     const toX = Math.round((nextBbox.x + nextBbox.w / 2) * 100);
     const toY = Math.round((nextBbox.y + nextBbox.h / 2) * 100);
-    showToast(`Blending ${obj.label} into new spot...`);
+    const extraAdvice = advice?.trim() ? ` Additional user instruction: "${advice.trim()}".` : '';
+    showToast(`Moving & blending ${obj.label}...`);
     await handleExecuteEdit(
-      `Move the ${obj.label} from Selection #1 (center ${fromX}%, ${fromY}%) to Selection #2 (center ${toX}%, ${toY}%) and seamlessly blend it into Selection #2 so it looks 100% natural there — matching local lighting, ground/snow contact shadows, realistic scale, perspective, and depth of field. Cleanly remove it from Selection #1 and reconstruct the background behind it.`,
+      `OBJECT RELOCATION (NO DUPLICATES ALLOWED): ` +
+        `1) COMPLETELY REMOVE "${obj.label}" from Selection #1 (center ${fromX}%, ${fromY}%). Reconstruct Selection #1 using ONLY the natural surrounding background (e.g., snow, sky, grass, floor, wall, trees — match the exact textures adjacent to Selection #1). DO NOT invent, hallucinate, or insert any unrelated object, building, person, or animal into Selection #1. ` +
+        `2) PLACE that "${obj.label}" ONLY at Selection #2 (center ${toX}%, ${toY}%, size ${toW}% x ${toH}%, ~${scalePct}% scale). There must be ONLY ONE "${obj.label}" in the final image (at Selection #2, zero copy left at Selection #1). ` +
+        `3) Match Selection #2's local lighting, color temperature, ground/surface contact shadows, realistic perspective, and depth-of-field blur so it looks 100% photographed there.${extraAdvice}`,
       moveRegions
     );
   };
@@ -1105,6 +1148,7 @@ export function App() {
             isScanningObjects={isScanningObjects}
             selectedObjectId={selectedObjectId}
             onScanObjects={handleScanObjects}
+            onScanRegion={handleScanRegion}
             onSelectObject={setSelectedObjectId}
             onEditDetectedObject={handleEditDetectedObject}
             onRemoveDetectedObject={handleRemoveDetectedObject}

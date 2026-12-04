@@ -370,7 +370,18 @@ const DETECT_PROMPT =
   'For each distinct subject, return ONLY a JSON object with "label" (1-3 words) and "box_2d" (tight [ymin, xmin, ymax, xmax] integers 0..1000). ' +
   'Return ONLY a JSON array.';
 
-function buildDetectPrompt(knownTexts) {
+function buildDetectPrompt(knownTexts, targetBbox) {
+  if (targetBbox && typeof targetBbox === 'object') {
+    const ymin = Math.round((targetBbox.y || 0) * 1000);
+    const xmin = Math.round((targetBbox.x || 0) * 1000);
+    const ymax = Math.round(((targetBbox.y || 0) + (targetBbox.h || 0.1)) * 1000);
+    const xmax = Math.round(((targetBbox.x || 0) + (targetBbox.w || 0.1)) * 1000);
+    return (
+      `The user highlighted a missed object inside region box_2d=[${ymin}, ${xmin}, ${ymax}, ${xmax}] (normalized 0..1000). ` +
+      `Identify ONLY that 1 specific object/subject inside or overlapping that region. ` +
+      `Return ONLY a JSON array with 1 object: [{"label": "1-3 words", "box_2d": [ymin, xmin, ymax, xmax]}].`
+    );
+  }
   const clean = Array.isArray(knownTexts)
     ? knownTexts.map((t) => String(t || '').trim()).filter(Boolean).slice(0, 5)
     : [];
@@ -436,7 +447,7 @@ function parseDetectedObjectsServer(rawText) {
   return results;
 }
 
-export async function detectObjectsJob({ providerId, baseImageDataUrl, knownTexts }) {
+export async function detectObjectsJob({ providerId, baseImageDataUrl, knownTexts, targetBbox }) {
   const vault = await readVaultRaw();
   const pid = String(providerId || vault.activeProvider || 'google');
   const effectiveId = pid.startsWith('agent:') ? 'google' : pid;
@@ -446,7 +457,7 @@ export async function detectObjectsJob({ providerId, baseImageDataUrl, knownText
 
   const m = String(baseImageDataUrl || '').match(/^data:([^;]+);base64,(.+)$/);
   if (!m) throw new Error('Invalid image for object scan.');
-  const promptText = buildDetectPrompt(knownTexts);
+  const promptText = buildDetectPrompt(knownTexts, targetBbox);
 
   if (effectiveId === 'google' || (effectiveId === 'custom' && cfg.customKey?.format === 'google-gemini')) {
     const addr = effectiveId === 'custom' ? String(cfg.customKey?.address || '').replace(/\/$/, '') : 'https://generativelanguage.googleapis.com/v1beta';
