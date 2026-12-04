@@ -360,3 +360,156 @@ export async function dataUrlToPngBlob(dataUrl: string): Promise<Blob> {
   c.getContext('2d')!.drawImage(img, 0, 0);
   return new Promise((resolve) => c.toBlob((b) => resolve(b!), 'image/png'));
 }
+
+type BrowserFaceDetector = {
+  detect: (img: HTMLImageElement) => Promise<Array<{ boundingBox: { x: number; y: number; width: number; height: number } }>>;
+};
+
+async function detectLocalFaceBoxes(img: HTMLImageElement): Promise<BBox[]> {
+  try {
+    const FaceDetectorCtor = (
+      globalThis as unknown as {
+        FaceDetector?: new (opts?: { fastMode?: boolean; maxDetectedFaces?: number }) => BrowserFaceDetector;
+      }
+    ).FaceDetector;
+    if (!FaceDetectorCtor) return [];
+    const detector = new FaceDetectorCtor({ fastMode: false, maxDetectedFaces: 16 });
+    const faces = await detector.detect(img);
+    const w = img.naturalWidth || 1;
+    const h = img.naturalHeight || 1;
+    return (faces || [])
+      .map((f) => f.boundingBox)
+      .filter((b) => b && b.width > 4 && b.height > 4)
+      .map((b) => ({
+        x: Math.max(0, (b.x - b.width * 0.22) / w),
+        y: Math.max(0, (b.y - b.height * 0.28) / h),
+        w: Math.min(1, (b.width * 1.44) / w),
+        h: Math.min(1, (b.height * 1.56) / h)
+      }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Safeguards facial identity and unedited background pixels after an AI edit:
+ * 1) When `preserveOutsideRegions` is true and `regions` are provided, composites AI pixels
+ *    ONLY inside the padded, softly feathered edit regions onto the full-resolution original image.
+ * 2) When `allowFaceChanges` is false, detects faces locally via browser FaceDetector (plus any
+ *    provided `protectedFaceBoxes`) and restores original high-res face pixels with a smooth feather
+ *    wherever the user did not intentionally target that face.
+ */
+export async function preserveFacesAndUneditedPixels({
+  originalDataUrl,
+  aiDataUrl,
+  regions = [],
+  preserveOutsideRegions = false,
+  allowFaceChanges = false,
+  protectedFaceBoxes = []
+}: {
+  originalDataUrl: string;
+  aiDataUrl: string;
+  regions?: EditRegion[];
+  preserveOutsideRegions?: boolean;
+  allowFaceChanges?: boolean;
+  protectedFaceBoxes?: BBox[];
+}): Promise<{ dataUrl: string; width: number; height: number }> {
+  const [origImg, aiImg] = await Promise.all([loadImg(originalDataUrl), loadImg(aiDataUrl)]);
+  const w = origImg.naturalWidth || aiImg.naturalWidth || 1024;
+  const h = origImg.naturalHeight || aiImg.naturalHeight || 1024;
+
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h;
+  const ctx = out.getContext('2d')!;
+
+  if (preserveOutsideRegions && regions.length > 0) {
+    // Base = 100% original pixels at full resolution
+    ctx.drawImage(origImg, 0, 0, w, h);
+
+    // Build feathered region mask from padded regions
+    const featherPx = Math.max(12, Math.round(Math.min(w, h) * 0.022));
+    const mask = document.createElement('canvas');
+    mask.width = w;
+    mask.height = h;
+    const mctx = mask.getContext('2d')!;
+    mctx.clearRect(0, 0, w, h);
+    mctx.filter = `blur(${featherPx}px)`;
+    mctx.fillStyle = '#ffffff';
+    for (const r of regions) {
+      const padX = Math.max(0.025, r.bbox.w * 0.14);
+      const padY = Math.max(0.025, r.bbox.h * 0.14);
+      const rx = Math.max(0, r.bbox.x - padX) * w;
+      const ry = Math.max(0, r.bbox.y - padY) * h;
+      const rw = Math.min(1, r.bbox.w + padX * 2) * w;
+      const rh = Math.min(1, r.bbox.h + padY * 2) * h;
+      if (r.tool === 'circle') {
+        mctx.beginPath();
+        mctx.ellipse(rx + rw / 2, ry + rh / 2, rw / 2, rh / 2, 0, 0, Math.PI * 2);
+        mctx.fill();
+      } else {
+        const rad = Math.min(rw, rh) * 0.12;
+        mctx.beginPath();
+        mctx.roundRect(rx, ry, rw, rh, rad);
+        mctx.fill();
+      }
+    }
+    mctx.filter = 'none';
+
+    const aiMasked = document.createElement('canvas');
+    aiMasked.width = w;
+    aiMasked.height = h;
+    const actx = aiMasked.getContext('2d')!;
+    actx.drawImage(mask, 0, 0);
+    actx.globalCompositeOperation = 'source-in';
+    actx.drawImage(aiImg, 0, 0, w, h);
+    ctx.drawImage(aiMasked, 0, 0);
+  } else {
+    ctx.drawImage(aiImg, 0, 0, w, h);
+  }
+
+  if (!allowFaceChanges) {
+    const localFaces = await detectLocalFaceBoxes(origImg);
+    const allFaces = [...localFaces, ...protectedFaceBoxes];
+    const uneditedFaces = allFaces.filter((fb) => {
+      if (!preserveOutsideRegions || regions.length === 0) return true;
+      // Restore face unless a user edit region specifically targets inside this face box
+      return !regions.some((r) => {
+        const cx = r.bbox.x + r.bbox.w / 2;
+        const cy = r.bbox.y + r.bbox.h / 2;
+        return cx >= fb.x && cx <= fb.x + fb.w && cy >= fb.y && cy <= fb.y + fb.h;
+      });
+    });
+
+    if (uneditedFaces.length > 0) {
+      const fMask = document.createElement('canvas');
+      fMask.width = w;
+      fMask.height = h;
+      const fctx = fMask.getContext('2d')!;
+      const fBlur = Math.max(8, Math.round(Math.min(w, h) * 0.012));
+      fctx.filter = `blur(${fBlur}px)`;
+      fctx.fillStyle = '#ffffff';
+      for (const fb of uneditedFaces) {
+        const fx = fb.x * w;
+        const fy = fb.y * h;
+        const fw = fb.w * w;
+        const fh = fb.h * h;
+        fctx.beginPath();
+        fctx.ellipse(fx + fw / 2, fy + fh / 2, fw / 2, fh / 2, 0, 0, Math.PI * 2);
+        fctx.fill();
+      }
+      fctx.filter = 'none';
+
+      const origFaces = document.createElement('canvas');
+      origFaces.width = w;
+      origFaces.height = h;
+      const octx = origFaces.getContext('2d')!;
+      octx.drawImage(fMask, 0, 0);
+      octx.globalCompositeOperation = 'source-in';
+      octx.drawImage(origImg, 0, 0, w, h);
+      ctx.drawImage(origFaces, 0, 0);
+    }
+  }
+
+  return { dataUrl: out.toDataURL('image/png'), width: w, height: h };
+}

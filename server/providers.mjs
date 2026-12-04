@@ -31,6 +31,9 @@ function friendlyServerApiError(providerLabel, status, bodyText) {
 
 function buildCompositePrompt({ prompt, style, attachments = [], regions = [], queue = [] }) {
   const sections = [];
+  sections.push(
+    'ABSOLUTE RULE #1 — IDENTITY & FACE PRESERVATION: Preserve every person’s face, eyes, nose, mouth, smile, jawline, beard, glasses, hair, skin tone, and expression 100% IDENTICAL to the input photo. NEVER redraw, smooth, beautify, age, de-age, or alter any face unless the user explicitly asks to edit that face.'
+  );
   if (prompt?.trim()) sections.push(`Primary instruction: ${prompt.trim()}`);
   if (style && style !== 'None') sections.push(`Visual style: ${style}`);
 

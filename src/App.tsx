@@ -24,7 +24,7 @@ import type {
   ToolMode
 } from './types';
 import { createBlankCanvasDataUrl, loadImageAnyFormat } from './utils/imageFormats';
-import { flattenCompositeToDataUrl, generateMaskAndAnnotatedImages } from './utils/canvasMath';
+import { flattenCompositeToDataUrl, generateMaskAndAnnotatedImages, preserveFacesAndUneditedPixels } from './utils/canvasMath';
 import {
   activateProvider,
   checkLocalStudio,
@@ -359,7 +359,7 @@ export function App() {
     try {
       const targetProviderId = selectedAgentId ? `agent:${selectedAgentId}` : providersState?.activeProvider || 'google';
       const [fastBase, fastFontRef] = await Promise.all([
-        compressForAi(project.baseImageDataUrl, 1280, 'image/jpeg', 0.86),
+        compressForAi(project.baseImageDataUrl, 1600, 'image/jpeg', 0.92),
         compressForAi(fontRefDataUrl, 1024, 'image/jpeg', 0.92)
       ]);
       const boxW = Math.min(0.54, Math.max(0.16, text.length * 0.026));
@@ -409,34 +409,73 @@ export function App() {
       });
 
       if (res.images?.length > 0) {
-        setVariants(res.images);
-        const first = res.images[0];
-        const textObj: DetectedObject = {
+        const rawFirst = res.images[0];
+        const protectedHeads = detectedObjects
+          .filter((o) => /\b(person|man|woman|boy|girl|face|couple|people|child|kid)\b/i.test(o.label))
+          .map((o) => ({
+            x: o.bbox.x,
+            y: o.bbox.y,
+            w: o.bbox.w,
+            h: Math.min(o.bbox.h, Math.max(0.12, o.bbox.h * 0.42))
+          }));
+        const guarded = await preserveFacesAndUneditedPixels({
+          originalDataUrl: project.baseImageDataUrl,
+          aiDataUrl: rawFirst,
+          preserveOutsideRegions: false,
+          allowFaceChanges: false,
+          protectedFaceBoxes: protectedHeads
+        }).catch(() => ({ dataUrl: rawFirst, width: project.canvasWidth, height: project.canvasHeight }));
+        const safeUrl = guarded.dataUrl;
+        setVariants([safeUrl, ...res.images.slice(1)]);
+
+        const fallbackTextObj: DetectedObject = {
           id: `obj-text-${Date.now()}`,
           label: text.slice(0, 28),
           bbox: { x: bx, y: by, w: boxW, h: boxH }
         };
-        const img = new Image();
-        img.onload = () => {
-          setProject((prev) => ({
-            ...commitVersion(
-              first,
-              img.naturalWidth || prev.canvasWidth,
-              img.naturalHeight || prev.canvasHeight,
-              `Text: "${text.slice(0, 26)}"`,
-              `${res.provider} (${res.model})`,
-              prev
-            )
-          }));
-          setDetectedObjects((prevObjs) => {
-            const merged = [...prevObjs.filter((o) => o.label !== textObj.label), textObj];
-            detectedCacheRef.current.set(first, merged);
-            return merged;
+        setProject((prev) => ({
+          ...commitVersion(
+            safeUrl,
+            guarded.width || prev.canvasWidth,
+            guarded.height || prev.canvasHeight,
+            `Text: "${text.slice(0, 26)}"`,
+            `${res.provider} (${res.model})`,
+            prev
+          )
+        }));
+        setDetectedObjects((prevObjs) => {
+          const merged = [...prevObjs.filter((o) => o.label !== fallbackTextObj.label), fallbackTextObj];
+          detectedCacheRef.current.set(safeUrl, merged);
+          return merged;
+        });
+        setShowDetectedObjects(true);
+        setSelectedObjectId(fallbackTextObj.id);
+
+        // Snap the clickable box to the ACTUAL rendered text location on the new image
+        detectObjectsWithAi(serverAvailable, {
+          providerId: targetProviderId,
+          baseImageDataUrl: safeUrl,
+          knownTexts: [text]
+        })
+          .then((found) => {
+            if (!found?.length) return;
+            const normTarget = text.trim().toLowerCase();
+            const match =
+              found.find((o) => {
+                const l = o.label.toLowerCase();
+                return l === normTarget || l.includes(normTarget) || normTarget.includes(l);
+              }) || found[0];
+            if (match && projectRef.current.baseImageDataUrl === safeUrl) {
+              const sorted = [...found].sort((a, b) => b.bbox.w * b.bbox.h - a.bbox.w * a.bbox.h);
+              detectedCacheRef.current.set(safeUrl, sorted);
+              setDetectedObjects(sorted);
+              setShowDetectedObjects(true);
+              setSelectedObjectId(match.id);
+            }
+          })
+          .catch(() => {
+            // Keep fallback box if scan is unavailable
           });
-          setShowDetectedObjects(true);
-          setSelectedObjectId(textObj.id);
-        };
-        img.src = first;
       } else if (res.textReply) {
         showToast(res.textReply.slice(0, 140));
       }
@@ -773,7 +812,7 @@ export function App() {
       });
 
       const [fastBase, fastAnnotated, fastMask, fastAttachments] = await Promise.all([
-        compressForAi(project.baseImageDataUrl, 1280, 'image/jpeg', 0.86),
+        compressForAi(project.baseImageDataUrl, 1600, 'image/jpeg', 0.92),
         compressForAi(annotatedDataUrl, 768, 'image/jpeg', 0.78),
         needsPixelMask ? compressForAi(maskDataUrl, 1024, 'image/png') : Promise.resolve(null),
         Promise.all(
@@ -822,84 +861,111 @@ export function App() {
       }
 
       if (res.images?.length > 0) {
-        setVariants(res.images);
-        const first = res.images[0];
-        const img = new Image();
-        img.onload = () => {
-          setProject((prev) => ({
-            ...commitVersion(
-              first,
-              img.naturalWidth || prev.canvasWidth,
-              img.naturalHeight || prev.canvasHeight,
-              (overridePrompt || prompt || 'AI Edit').slice(0, 42),
-              `${res.provider} (${res.model})`,
-              prev
-            ),
-            regions: [],
-            queue: []
+        const rawFirst = res.images[0];
+        const combinedPromptText = [overridePrompt || prompt || '', ...activeRegions.map((r) => r.instruction)].join(' ');
+        const isGlobalPrompt = /\b(entire image|whole photo|whole image|entire photo|everywhere|relight all|color grade)\b/i.test(
+          combinedPromptText
+        );
+        const shouldPreserveOutside = activeRegions.length > 0 && !isGlobalPrompt;
+        const allowFaceChanges =
+          /\b(face|faces|smile|eyes|nose|mouth|beard|hair|makeup|glasses|sunglasses|portrait|person|people|man|woman|boy|girl|outfit|clothes|dress|shirt|jacket|skin|age)\b/i.test(
+            combinedPromptText
+          );
+        const protectedHeads = detectedObjects
+          .filter((o) => /\b(person|man|woman|boy|girl|face|couple|people|child|kid)\b/i.test(o.label))
+          .map((o) => ({
+            x: o.bbox.x,
+            y: o.bbox.y,
+            w: o.bbox.w,
+            h: Math.min(o.bbox.h, Math.max(0.12, o.bbox.h * 0.42))
           }));
-          setPrompt('');
-          setSelectedAttachmentId(null);
-          setSelectedRegionId(null);
 
-          if (postEditObjects && postEditObjects.length > 0) {
-            const sorted = [...postEditObjects].sort((a, b) => b.bbox.w * b.bbox.h - a.bbox.w * a.bbox.h);
-            detectedCacheRef.current.set(first, sorted);
-            setDetectedObjects(sorted);
+        const guarded = project.baseImageDataUrl
+          ? await preserveFacesAndUneditedPixels({
+              originalDataUrl: project.baseImageDataUrl,
+              aiDataUrl: rawFirst,
+              regions: activeRegions,
+              preserveOutsideRegions: shouldPreserveOutside,
+              allowFaceChanges,
+              protectedFaceBoxes: protectedHeads
+            }).catch(() => ({ dataUrl: rawFirst, width: project.canvasWidth, height: project.canvasHeight }))
+          : { dataUrl: rawFirst, width: project.canvasWidth, height: project.canvasHeight };
+
+        const first = guarded.dataUrl;
+        setVariants([first, ...res.images.slice(1)]);
+
+        setProject((prev) => ({
+          ...commitVersion(
+            first,
+            guarded.width || prev.canvasWidth,
+            guarded.height || prev.canvasHeight,
+            (overridePrompt || prompt || 'AI Edit').slice(0, 42),
+            `${res.provider} (${res.model})`,
+            prev
+          ),
+          regions: [],
+          queue: []
+        }));
+        setPrompt('');
+        setSelectedAttachmentId(null);
+        setSelectedRegionId(null);
+
+        if (postEditObjects && postEditObjects.length > 0) {
+          const sorted = [...postEditObjects].sort((a, b) => b.bbox.w * b.bbox.h - a.bbox.w * a.bbox.h);
+          detectedCacheRef.current.set(first, sorted);
+          setDetectedObjects(sorted);
+          setShowDetectedObjects(true);
+          setSelectedObjectId(postEditObjects[0].id);
+        } else {
+          const nonRemovalRegions = activeRegions.filter(
+            (r) => !String(r.instruction || '').trim().toLowerCase().startsWith('remove ')
+          );
+          if (nonRemovalRegions.length > 0) {
+            const created: DetectedObject[] = nonRemovalRegions.map((r, idx) => ({
+              id: `obj-edit-${Date.now()}-${idx}`,
+              label: (r.instruction || r.label || overridePrompt || prompt || 'Edited element').slice(0, 28),
+              bbox: r.bbox
+            }));
+            setDetectedObjects((prevObjs) => {
+              const kept = prevObjs.filter(
+                (o) =>
+                  !created.some(
+                    (c) =>
+                      Math.abs(o.bbox.x - c.bbox.x) < 0.08 &&
+                      Math.abs(o.bbox.y - c.bbox.y) < 0.08
+                  )
+              );
+              const merged = [...kept, ...created].sort((a, b) => b.bbox.w * b.bbox.h - a.bbox.w * a.bbox.h);
+              detectedCacheRef.current.set(first, merged);
+              return merged;
+            });
             setShowDetectedObjects(true);
-            setSelectedObjectId(postEditObjects[0].id);
+            setSelectedObjectId(created[0].id);
           } else {
-            const nonRemovalRegions = activeRegions.filter(
-              (r) => !String(r.instruction || '').trim().toLowerCase().startsWith('remove ')
-            );
-            if (nonRemovalRegions.length > 0) {
-              const created: DetectedObject[] = nonRemovalRegions.map((r, idx) => ({
-                id: `obj-edit-${Date.now()}-${idx}`,
-                label: (r.instruction || r.label || overridePrompt || prompt || 'Edited element').slice(0, 28),
-                bbox: r.bbox
-              }));
-              setDetectedObjects((prevObjs) => {
-                const kept = prevObjs.filter(
-                  (o) =>
-                    !created.some(
-                      (c) =>
-                        Math.abs(o.bbox.x - c.bbox.x) < 0.08 &&
-                        Math.abs(o.bbox.y - c.bbox.y) < 0.08
-                    )
-                );
-                const merged = [...kept, ...created].sort((a, b) => b.bbox.w * b.bbox.h - a.bbox.w * a.bbox.h);
-                detectedCacheRef.current.set(first, merged);
-                return merged;
-              });
-              setShowDetectedObjects(true);
-              setSelectedObjectId(created[0].id);
-            } else {
-              setShowDetectedObjects(false);
-              setSelectedObjectId(null);
-              // Auto-scan newly added/edited elements in background so they stay clickable & editable
-              const editText = (overridePrompt || prompt || '').trim();
-              if (editText && !editText.toLowerCase().startsWith('remove ')) {
-                detectObjectsWithAi(serverAvailable, {
-                  providerId: targetProviderId,
-                  baseImageDataUrl: first
+            setShowDetectedObjects(false);
+            setSelectedObjectId(null);
+            // Auto-scan newly added/edited elements in background so they stay clickable & editable
+            const editText = (overridePrompt || prompt || '').trim();
+            if (editText && !editText.toLowerCase().startsWith('remove ')) {
+              detectObjectsWithAi(serverAvailable, {
+                providerId: targetProviderId,
+                baseImageDataUrl: first
+              })
+                .then((objs) => {
+                  if (!objs?.length) return;
+                  const sorted = [...objs].sort((a, b) => b.bbox.w * b.bbox.h - a.bbox.w * a.bbox.h);
+                  detectedCacheRef.current.set(first, sorted);
+                  if (projectRef.current.baseImageDataUrl === first) {
+                    setDetectedObjects(sorted);
+                    setShowDetectedObjects(true);
+                  }
                 })
-                  .then((objs) => {
-                    if (!objs?.length) return;
-                    const sorted = [...objs].sort((a, b) => b.bbox.w * b.bbox.h - a.bbox.w * a.bbox.h);
-                    detectedCacheRef.current.set(first, sorted);
-                    if (projectRef.current.baseImageDataUrl === first) {
-                      setDetectedObjects(sorted);
-                      setShowDetectedObjects(true);
-                    }
-                  })
-                  .catch(() => {
-                    // Silent background scan — ignore if unavailable
-                  });
-              }
+                .catch(() => {
+                  // Silent background scan — ignore if unavailable
+                });
             }
           }
-        };
-        img.src = first;
+        }
       } else if (res.textReply) {
         showToast(res.textReply.slice(0, 140));
         if (res.refinedPrompt) setPrompt(res.refinedPrompt);
