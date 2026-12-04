@@ -125,6 +125,15 @@ const CROP_PRESETS: { label: string; ratio: number | null }[] = [
   { label: '3:2', ratio: 3 / 2 }
 ];
 
+function sanitizeSvg(raw: string): string {
+  return String(raw || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
+    .replace(/<iframe[\s\S]*?<\/iframe>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(?:href|xlink:href)\s*=\s*["']\s*javascript:[^"']*["']/gi, '');
+}
+
 export const CanvasStage: React.FC<CanvasStageProps> = ({
   baseImageDataUrl,
   interactiveOverlay = null,
@@ -1245,7 +1254,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   height: `${ov.h * 100}%`
                 }}
                 className="absolute pointer-events-none"
-                dangerouslySetInnerHTML={{ __html: ov.svg }}
+                dangerouslySetInnerHTML={{ __html: sanitizeSvg(ov.svg) }}
               />
             ))}
 

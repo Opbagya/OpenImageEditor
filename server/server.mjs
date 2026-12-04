@@ -813,11 +813,33 @@ export async function startStudioServer({ projectDir, port = 4319, lan = false }
       if (url.pathname === '/api/proxy-image' && req.method === 'POST') {
         const body = await readJsonBody(req);
         const targetUrl = String(body.url || '').trim();
-        if (!/^https?:\/\//i.test(targetUrl)) {
+        let parsedTarget;
+        try {
+          parsedTarget = new URL(targetUrl);
+        } catch {
           return sendJson(res, 400, { error: 'Invalid image URL' });
         }
+        if (parsedTarget.protocol !== 'http:' && parsedTarget.protocol !== 'https:') {
+          return sendJson(res, 400, { error: 'Invalid image URL protocol' });
+        }
+        const h = parsedTarget.hostname.toLowerCase();
+        const isPrivateHost =
+          h === 'localhost' ||
+          h === '0.0.0.0' ||
+          h === '[::1]' ||
+          h === '::1' ||
+          h.endsWith('.local') ||
+          /^127\./.test(h) ||
+          /^10\./.test(h) ||
+          /^192\.168\./.test(h) ||
+          /^169\.254\./.test(h) ||
+          /^172\.(1[6-9]|2\d|3[01])\./.test(h);
+        if (isPrivateHost) {
+          return sendJson(res, 403, { error: 'Private network URLs are blocked' });
+        }
         try {
-          const upstream = await fetch(targetUrl, {
+          const upstream = await fetch(parsedTarget.toString(), {
+            signal: AbortSignal.timeout(15000),
             headers: {
               'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
               'Accept': 'image/*,*/*;q=0.8'
@@ -829,6 +851,9 @@ export async function startStudioServer({ projectDir, port = 4319, lan = false }
           const ct = (upstream.headers.get('content-type') || 'image/jpeg').split(';')[0].trim();
           const mime = ct.startsWith('image/') ? ct : 'image/jpeg';
           const buf = Buffer.from(await upstream.arrayBuffer());
+          if (buf.byteLength > 20 * 1024 * 1024) {
+            return sendJson(res, 413, { error: 'Image exceeds 20 MB limit' });
+          }
           return sendJson(res, 200, { dataUrl: `data:${mime};base64,${buf.toString('base64')}` });
         } catch (err) {
           return sendJson(res, 502, { error: err?.message || 'Failed to fetch image' });

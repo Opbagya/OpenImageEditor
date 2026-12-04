@@ -167,9 +167,17 @@
       var avatar = userChip.querySelector('[data-user-avatar]');
       var email = userChip.querySelector('[data-user-email]');
       if (avatar) {
-        if (state.picture) {
+        avatar.textContent = '';
+        if (state.picture && /^https:\/\//i.test(state.picture)) {
           avatar.style.background = 'transparent';
-          avatar.innerHTML = '<img src="' + state.picture + '" alt="' + state.name + '" width="26" height="26" style="width:26px;height:26px;border-radius:50%;object-fit:cover;display:block;">';
+          var avatarImg = document.createElement('img');
+          avatarImg.src = state.picture;
+          avatarImg.alt = state.name || 'User';
+          avatarImg.width = 26;
+          avatarImg.height = 26;
+          avatarImg.referrerPolicy = 'no-referrer';
+          avatarImg.style.cssText = 'width:26px;height:26px;border-radius:50%;object-fit:cover;display:block;';
+          avatar.appendChild(avatarImg);
         } else {
           avatar.style.background = 'var(--accent)';
           avatar.textContent = (state.email[0] || '?').toUpperCase();
