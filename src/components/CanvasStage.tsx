@@ -93,11 +93,14 @@ interface CanvasStageProps {
   onDropUrl?: (url: string, asBase?: boolean) => void;
   detectedObjects?: DetectedObject[];
   showDetectedObjects?: boolean;
+  scanAllObjects?: boolean;
   isScanningObjects?: boolean;
   selectedObjectId?: string | null;
   onScanObjects?: () => void;
   onScanRegion?: (bbox: BBox) => Promise<void>;
   onSelectObject?: (id: string | null) => void;
+  onDismissDetectedObjects?: () => void;
+  onTapCanvasPoint?: (pt: Point) => void;
   onEditDetectedObject?: (obj: DetectedObject) => void;
   onRemoveDetectedObject?: (obj: DetectedObject) => void;
   onMoveDetectedObject?: (obj: DetectedObject, nextBbox: BBox, advice?: string) => void;
@@ -181,11 +184,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onDropUrl,
   detectedObjects = [],
   showDetectedObjects = false,
+  scanAllObjects = true,
   isScanningObjects = false,
   selectedObjectId = null,
   onScanObjects,
   onScanRegion,
   onSelectObject,
+  onDismissDetectedObjects,
+  onTapCanvasPoint,
   onEditDetectedObject,
   onRemoveDetectedObject,
   onMoveDetectedObject,
@@ -233,6 +239,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     origPanX: number;
     origPanY: number;
   } | null>(null);
+  const tapCanvasRef = useRef<{ pointerId: number; x: number; y: number; pt: Point } | null>(null);
   const suppressDrawUntilAllUpRef = useRef(false);
   const [isPinching, setIsPinching] = useState(false);
   const [drawingPoints, setDrawingPoints] = useState<Point[]>([]);
@@ -518,6 +525,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       onSelectAttachment(null);
       onSelectRegion(null);
       onSelectTextLayer(null);
+      tapCanvasRef.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, pt };
       if (zoom > 1.02 || Math.abs(pan.x) > 2 || Math.abs(pan.y) > 2) {
         tryCapturePointer(e.currentTarget, e.pointerId);
         panDragRef.current = {
@@ -645,10 +653,25 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     }
   };
 
-  const handleStagePointerUp = () => {
+  const handleStagePointerUp = (e?: React.PointerEvent<HTMLDivElement>) => {
+    const tap = tapCanvasRef.current;
+    tapCanvasRef.current = null;
+    const wasCleanTap =
+      Boolean(tap) &&
+      (!e || Math.hypot(e.clientX - tap!.x, e.clientY - tap!.y) < 7);
+
     panDragRef.current = null;
     if (dragState) {
       setDragState(null);
+      return;
+    }
+    if (wasCleanTap && activeTool === 'select' && tap) {
+      if (showDetectedObjects) {
+        onSelectObject?.(null);
+        onDismissDetectedObjects?.();
+      } else {
+        onTapCanvasPoint?.(tap.pt);
+      }
       return;
     }
     if (scanBrushDrawing) {
@@ -1536,10 +1559,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               />
             ))}
 
-            {/* AI Object Segmentation Overlay (largest in back, smallest on top, 1..9 numbered) */}
+            {/* AI Object Segmentation Overlay (only all boxes when Scan is active; otherwise ONLY the clicked object) */}
             {showDetectedObjects &&
               [...detectedObjects]
                 .map((obj, idx) => ({ obj, num: idx + 1, area: obj.bbox.w * obj.bbox.h }))
+                .filter(({ obj }) => scanAllObjects || obj.id === selectedObjectId)
                 .sort((a, b) => b.area - a.area)
                 .map(({ obj, num }, renderIdx) => {
                 const isSelected = obj.id === selectedObjectId;

@@ -462,8 +462,33 @@ export async function preserveFacesAndUneditedPixels({
   protectedFaceBoxes?: BBox[];
 }): Promise<{ dataUrl: string; width: number; height: number }> {
   const [origImg, aiImg] = await Promise.all([loadImg(originalDataUrl), loadImg(aiDataUrl)]);
-  const w = origImg.naturalWidth || aiImg.naturalWidth || 1024;
-  const h = origImg.naturalHeight || aiImg.naturalHeight || 1024;
+  const origW = origImg.naturalWidth || aiImg.naturalWidth || 1024;
+  const origH = origImg.naturalHeight || aiImg.naturalHeight || 1024;
+  const aiW = aiImg.naturalWidth || origW;
+  const aiH = aiImg.naturalHeight || origH;
+
+  const origAspect = origW / Math.max(1, origH);
+  const aiAspect = aiW / Math.max(1, aiH);
+  const aspectMismatch = Math.abs(aiAspect - origAspect) > 0.025;
+
+  // Never non-uniformly stretch aiImg into origW x origH (causes elongated/squashed people).
+  // For full-scene edits whose aspect ratio drifted, preserve aiImg's true natural dimensions.
+  const w = !preserveOutsideRegions && aspectMismatch ? aiW : origW;
+  const h = !preserveOutsideRegions && aspectMismatch ? aiH : origH;
+
+  const drawAiProportional = (targetCtx: CanvasRenderingContext2D) => {
+    if (Math.abs(aiAspect - w / Math.max(1, h)) <= 0.025) {
+      targetCtx.drawImage(aiImg, 0, 0, w, h);
+      return;
+    }
+    // Proportional cover draw so localized edits never stretch people vertically or horizontally
+    const scale = Math.max(w / Math.max(1, aiW), h / Math.max(1, aiH));
+    const dw = aiW * scale;
+    const dh = aiH * scale;
+    const dx = (w - dw) / 2;
+    const dy = (h - dh) / 2;
+    targetCtx.drawImage(aiImg, dx, dy, dw, dh);
+  };
 
   const out = document.createElement('canvas');
   out.width = w;
@@ -509,13 +534,13 @@ export async function preserveFacesAndUneditedPixels({
     const actx = aiMasked.getContext('2d')!;
     actx.drawImage(mask, 0, 0);
     actx.globalCompositeOperation = 'source-in';
-    actx.drawImage(aiImg, 0, 0, w, h);
+    drawAiProportional(actx);
     ctx.drawImage(aiMasked, 0, 0);
   } else {
-    ctx.drawImage(aiImg, 0, 0, w, h);
+    drawAiProportional(ctx);
   }
 
-  if (!allowFaceChanges && allowPixelFaceStamp) {
+  if (!allowFaceChanges && allowPixelFaceStamp && !aspectMismatch) {
     const localFaces = await detectLocalFaceBoxes(origImg);
     // Prefer browser FaceDetector tight boxes when available; otherwise use AI-detected tight face boxes
     const allFaces = localFaces.length > 0 ? localFaces : protectedFaceBoxes;

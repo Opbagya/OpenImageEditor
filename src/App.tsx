@@ -17,6 +17,7 @@ import type {
   DetectedObject,
   EditRegion,
   HistoryVersion,
+  Point,
   ProjectState,
   ProvidersState,
   QueuedEdit,
@@ -110,6 +111,7 @@ export function App() {
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [detectedObjects, setDetectedObjects] = useState<DetectedObject[]>([]);
   const [showDetectedObjects, setShowDetectedObjects] = useState(false);
+  const [scanAllObjects, setScanAllObjects] = useState(false);
   const [isScanningObjects, setIsScanningObjects] = useState(false);
   const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
   const fontPickCallbackRef = useRef<((dataUrl: string, name: string) => void) | null>(null);
@@ -488,10 +490,12 @@ export function App() {
           detectedCacheRef.current.set(safeUrl, merged);
           return merged;
         });
-        setShowDetectedObjects(true);
-        setSelectedObjectId(fallbackTextObj.id);
+        // Keep photo clean until the user taps the element or opens Scan
+        setScanAllObjects(false);
+        setShowDetectedObjects(false);
+        setSelectedObjectId(null);
 
-        // Snap the clickable box to the ACTUAL rendered text location on the new image
+        // Snap the cached box to the ACTUAL rendered text location on the new image
         detectObjectsWithAi(serverAvailable, {
           providerId: targetProviderId,
           baseImageDataUrl: safeUrl,
@@ -509,12 +513,10 @@ export function App() {
               const sorted = [...found].sort((a, b) => b.bbox.w * b.bbox.h - a.bbox.w * a.bbox.h);
               detectedCacheRef.current.set(safeUrl, sorted);
               setDetectedObjects(sorted);
-              setShowDetectedObjects(true);
-              setSelectedObjectId(match.id);
             }
           })
           .catch(() => {
-            // Keep fallback box if scan is unavailable
+            // Keep fallback box in cache if scan is unavailable
           });
       } else if (res.textReply) {
         showToast(res.textReply.slice(0, 140));
@@ -956,12 +958,15 @@ export function App() {
         setSelectedAttachmentId(null);
         setSelectedRegionId(null);
 
+        // Keep canvas clean after AI edit (no uninvited tracking borders); silently cache elements for tap-to-select
+        setScanAllObjects(false);
+        setShowDetectedObjects(false);
+        setSelectedObjectId(null);
+
         if (postEditObjects && postEditObjects.length > 0) {
           const sorted = [...postEditObjects].sort((a, b) => b.bbox.w * b.bbox.h - a.bbox.w * a.bbox.h);
           detectedCacheRef.current.set(first, sorted);
           setDetectedObjects(sorted);
-          setShowDetectedObjects(true);
-          setSelectedObjectId(postEditObjects[0].id);
         } else {
           const nonRemovalRegions = activeRegions.filter(
             (r) => !String(r.instruction || '').trim().toLowerCase().startsWith('remove ')
@@ -985,12 +990,8 @@ export function App() {
               detectedCacheRef.current.set(first, merged);
               return merged;
             });
-            setShowDetectedObjects(true);
-            setSelectedObjectId(created[0].id);
           } else {
-            setShowDetectedObjects(false);
-            setSelectedObjectId(null);
-            // Auto-scan newly added/edited elements in background so they stay clickable & editable
+            // Silently cache detected objects in background (never pop borders open unless user taps an element or clicks Scan)
             const editText = (overridePrompt || prompt || '').trim();
             if (editText && !editText.toLowerCase().startsWith('remove ')) {
               detectObjectsWithAi(serverAvailable, {
@@ -1003,11 +1004,10 @@ export function App() {
                   detectedCacheRef.current.set(first, sorted);
                   if (projectRef.current.baseImageDataUrl === first) {
                     setDetectedObjects(sorted);
-                    setShowDetectedObjects(true);
                   }
                 })
                 .catch(() => {
-                  // Silent background scan — ignore if unavailable
+                  // Silent background cache — ignore if unavailable
                 });
             }
           }
@@ -1025,14 +1025,16 @@ export function App() {
 
   const handleScanObjects = async () => {
     if (!project.baseImageDataUrl) return;
-    if (showDetectedObjects && detectedObjects.length > 0) {
+    if (showDetectedObjects && scanAllObjects && detectedObjects.length > 0) {
       setShowDetectedObjects(false);
+      setScanAllObjects(false);
       setSelectedObjectId(null);
       return;
     }
     const cached = detectedCacheRef.current.get(project.baseImageDataUrl);
     if (cached && cached.length > 0) {
       setDetectedObjects(cached);
+      setScanAllObjects(true);
       setShowDetectedObjects(true);
       return;
     }
@@ -1062,6 +1064,7 @@ export function App() {
       const sorted = [...objects].sort((a, b) => b.bbox.w * b.bbox.h - a.bbox.w * a.bbox.h);
       detectedCacheRef.current.set(project.baseImageDataUrl, sorted);
       setDetectedObjects(sorted);
+      setScanAllObjects(true);
       setShowDetectedObjects(true);
       setSelectedObjectId(null);
       showToast(`Detected ${sorted.length} element${sorted.length === 1 ? '' : 's'} — hover, click, or press 1–${Math.min(9, sorted.length)}`);
@@ -1070,6 +1073,35 @@ export function App() {
     } finally {
       setIsScanningObjects(false);
     }
+  };
+
+  const handleTapCanvasPoint = (pt: Point) => {
+    if (!project.baseImageDataUrl) return;
+    const pool = detectedCacheRef.current.get(project.baseImageDataUrl) || detectedObjects;
+    if (!pool.length) return;
+    // Find smallest-area element containing the tapped coordinate
+    const pad = 0.012;
+    const hits = pool
+      .filter(
+        (o) =>
+          pt.x >= o.bbox.x - pad &&
+          pt.x <= o.bbox.x + o.bbox.w + pad &&
+          pt.y >= o.bbox.y - pad &&
+          pt.y <= o.bbox.y + o.bbox.h + pad
+      )
+      .sort((a, b) => a.bbox.w * a.bbox.h - b.bbox.w * b.bbox.h);
+    if (hits.length > 0) {
+      setDetectedObjects(pool);
+      setScanAllObjects(false);
+      setShowDetectedObjects(true);
+      setSelectedObjectId(hits[0].id);
+    }
+  };
+
+  const handleDismissDetectedObjects = () => {
+    setSelectedObjectId(null);
+    setShowDetectedObjects(false);
+    setScanAllObjects(false);
   };
 
   const objectToRectRegion = (obj: DetectedObject, instruction = ''): EditRegion => {
@@ -1353,11 +1385,14 @@ export function App() {
             onDropUrl={(url, asBase) => handleAttachFromUrl(url, asBase)}
             detectedObjects={detectedObjects}
             showDetectedObjects={showDetectedObjects}
+            scanAllObjects={scanAllObjects}
             isScanningObjects={isScanningObjects}
             selectedObjectId={selectedObjectId}
             onScanObjects={handleScanObjects}
             onScanRegion={handleScanRegion}
             onSelectObject={setSelectedObjectId}
+            onDismissDetectedObjects={handleDismissDetectedObjects}
+            onTapCanvasPoint={handleTapCanvasPoint}
             onEditDetectedObject={handleEditDetectedObject}
             onRemoveDetectedObject={handleRemoveDetectedObject}
             onMoveDetectedObject={handleMoveDetectedObject}
