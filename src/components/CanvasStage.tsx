@@ -102,7 +102,7 @@ interface CanvasStageProps {
   onRemoveDetectedObject?: (obj: DetectedObject) => void;
   onMoveDetectedObject?: (obj: DetectedObject, nextBbox: BBox, advice?: string) => void;
   onOpenFontSearch?: (source: 'pinterest' | 'google' | 'pexels', onPicked: (dataUrl: string, name: string) => void) => void;
-  onRenderStyledText?: (opts: { text: string; x: number; y: number; fontRefDataUrl: string; fontRefName: string }) => void;
+  onRenderStyledText?: (opts: { text: string; x: number; y: number; curve?: number; fontRefDataUrl: string; fontRefName: string }) => void;
   onResolveFontDropUrl?: (url: string) => Promise<string | null>;
 }
 
@@ -238,7 +238,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const [drawingPoints, setDrawingPoints] = useState<Point[]>([]);
   const [isDrawing, setIsDrawing] = useState(false);
   const [dragState, setDragState] = useState<{
-    kind: 'move-att' | 'resize-att' | 'move-text' | 'resize-text' | 'move-crop' | 'resize-crop' | 'move-obj' | 'resize-obj';
+    kind: 'move-att' | 'resize-att' | 'move-text' | 'resize-text' | 'curve-text' | 'move-crop' | 'resize-crop' | 'move-obj' | 'resize-obj';
     id: string;
     startX: number;
     startY: number;
@@ -252,7 +252,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const [popoverInput, setPopoverInput] = useState('');
   const [textDraft, setTextDraft] = useState<
     | { mode: 'add'; x: number; y: number; value: string }
-    | { mode: 'edit'; id: string; x: number; y: number; value: string }
+    | { mode: 'edit'; id: string; x: number; y: number; value: string; curve?: number }
     | null
   >(null);
   const [fontStyleRef, setFontStyleRef] = useState<{ dataUrl: string; name: string } | null>(null);
@@ -369,6 +369,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         text: trimmed,
         x: textDraft.x,
         y: textDraft.y,
+        curve: textDraft.mode === 'edit' ? textDraft.curve : undefined,
         fontRefDataUrl: fontStyleRef.dataUrl,
         fontRefName: fontStyleRef.name
       });
@@ -587,6 +588,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       } else if (dragState.kind === 'resize-text') {
         onUpdateTextLayer(dragState.id, {
           fontSize: Math.round(Math.max(16, Math.min(180, dragState.origW + (dx + dy) * 140)))
+        });
+      } else if (dragState.kind === 'curve-text') {
+        const raw = Math.round(Math.max(-100, Math.min(100, dragState.origW - dy * 260)));
+        onUpdateTextLayer(dragState.id, {
+          curve: Math.abs(raw) <= 4 ? 0 : raw
         });
       } else if (dragState.kind === 'move-crop') {
         onChangeCropRect({
@@ -1368,27 +1374,98 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       : 'border border-dashed border-white/25 hover:border-[#7baaf7]/70'
                   }`}
                 >
-                  <span>{t.text}</span>
+                  <span>
+                    {Math.abs(t.curve || 0) > 2 ? (
+                      (() => {
+                        const curveVal = t.curve || 0;
+                        const vw = Math.max(120, Math.max(4, t.text.length) * 26);
+                        const sag = (curveVal / 100) * (vw * 0.42);
+                        const arcHeight = Math.abs(sag);
+                        const vh = Math.max(54, arcHeight + 48);
+                        const baseY = curveVal > 0 ? vh - 16 : 26;
+                        const cy = curveVal > 0 ? baseY - 2 * arcHeight : baseY + 2 * arcHeight;
+                        const d = `M 10,${baseY} Q ${vw / 2},${cy} ${vw - 10},${baseY}`;
+                        return (
+                          <svg
+                            viewBox={`0 0 ${vw} ${vh}`}
+                            className="block overflow-visible pointer-events-none"
+                            style={{
+                              width: `${(vw / 28).toFixed(2)}em`,
+                              height: `${(vh / 28).toFixed(2)}em`
+                            }}
+                          >
+                            <defs>
+                              <path id={`text-arc-${t.id}`} d={d} fill="none" />
+                            </defs>
+                            <text
+                              fill={t.color}
+                              fontSize="28"
+                              fontWeight="600"
+                              fontFamily={t.fontFamily || 'inherit'}
+                              textAnchor="middle"
+                              dominantBaseline="middle"
+                            >
+                              <textPath href={`#text-arc-${t.id}`} startOffset="50%">
+                                {t.text}
+                              </textPath>
+                            </text>
+                          </svg>
+                        );
+                      })()
+                    ) : (
+                      t.text
+                    )}
+                  </span>
                   {isSel && (
-                    <button
-                      type="button"
-                      onPointerDown={(e) => {
-                        e.stopPropagation();
-                        setDragState({
-                          kind: 'resize-text',
-                          id: t.id,
-                          startX: e.clientX,
-                          startY: e.clientY,
-                          origX: t.x,
-                          origY: t.y,
-                          origW: t.fontSize,
-                          origH: t.fontSize
-                        });
-                      }}
-                      data-tooltip="Drag to resize text"
-                      aria-label="Drag to resize text"
-                      className="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 rounded-full bg-[#7baaf7] border-2 border-[#131314] cursor-nwse-resize shadow"
-                    />
+                    <>
+                      <button
+                        type="button"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          setDragState({
+                            kind: 'curve-text',
+                            id: t.id,
+                            startX: e.clientX,
+                            startY: e.clientY,
+                            origX: t.x,
+                            origY: t.y,
+                            origW: t.curve || 0,
+                            origH: t.curve || 0
+                          });
+                        }}
+                        data-tooltip="Drag up/down to curve text"
+                        aria-label="Drag up or down to curve text"
+                        className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-6 h-2.5 rounded-full bg-[#7baaf7] border-2 border-[#131314] cursor-ns-resize shadow flex items-center justify-center"
+                      >
+                        <span className="w-2.5 h-0.5 rounded-full bg-[#131314]/80" />
+                      </button>
+                      <button
+                        type="button"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          setDragState({
+                            kind: 'resize-text',
+                            id: t.id,
+                            startX: e.clientX,
+                            startY: e.clientY,
+                            origX: t.x,
+                            origY: t.y,
+                            origW: t.fontSize,
+                            origH: t.fontSize
+                          });
+                        }}
+                        data-tooltip="Drag to resize text"
+                        aria-label="Drag to resize text"
+                        className="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 rounded-full bg-[#7baaf7] border-2 border-[#131314] cursor-nwse-resize shadow"
+                      />
+                    </>
+                  )}
+                  {dragState?.kind === 'curve-text' && dragState.id === t.id && (
+                    <div className="pointer-events-none absolute -bottom-8 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#1a1b1d]/95 border border-[#7baaf7]/40 text-[10px] font-medium text-[#7baaf7] whitespace-nowrap shadow-lg">
+                      {Math.abs(t.curve || 0) <= 2
+                        ? 'Straight · 0°'
+                        : `Curve ${(t.curve || 0) > 0 ? '+' : ''}${Math.round(t.curve || 0)}°`}
+                    </div>
                   )}
 
                   {/* Quick Edit / Delete pill on selected (or hovered) text layer */}
@@ -1404,7 +1481,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         e.stopPropagation();
                         onSelectAttachment(null);
                         onSelectRegion(null);
-                        setTextDraft({ mode: 'edit', id: t.id, x: t.x, y: t.y, value: t.text });
+                        setTextDraft({ mode: 'edit', id: t.id, x: t.x, y: t.y, value: t.text, curve: t.curve });
                       }}
                       data-tooltip="Edit text"
                       aria-label={`Edit ${t.text}`}

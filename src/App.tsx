@@ -344,13 +344,15 @@ export function App() {
     x,
     y,
     fontRefDataUrl,
-    fontRefName
+    fontRefName,
+    curve
   }: {
     text: string;
     x: number;
     y: number;
     fontRefDataUrl: string;
     fontRefName: string;
+    curve?: number;
   }) => {
     if (!project.baseImageDataUrl) return;
     setIsRunning(true);
@@ -364,8 +366,12 @@ export function App() {
       const py = Math.round(y * 100);
       const ny = Math.round(y * 1000);
       const nx = Math.round(x * 1000);
+      const curveInstruction =
+        Math.abs(curve || 0) > 2
+          ? ` Arrange the text along a smooth ${(curve || 0) > 0 ? 'upward rainbow' : 'downward smile'} arc (~${Math.abs(Math.round(curve || 0))}% curvature).`
+          : '';
       const stylePrompt =
-        `TYPOGRAPHY STYLE TRANSFER: Render the exact text "${text}" onto the base image centered near x=${px}%, y=${py}% (normalized point=[${ny}, ${nx}] in 0..1000). ` +
+        `TYPOGRAPHY STYLE TRANSFER: Render the exact text "${text}" onto the base image centered near x=${px}%, y=${py}% (normalized point=[${ny}, ${nx}] in 0..1000).${curveInstruction} ` +
         `You MUST faithfully copy the EXACT lettering style shown in @fontref: replicate its exact letter shapes, mixed/varied fonts or ransom-note/cutout/hand-drawn/calligraphy/3D/chrome/brush style, exact color palette per letter or word, textures, outlines, stickers/accents, tilt, and graphic finish. ` +
         `Do NOT substitute a generic sans-serif or generic neon glow font—the rendered letters for "${text}" must look unmistakably like they belong to the exact same design set as @fontref. ` +
         `Ignore any white/plain background behind the letters in @fontref (render ONLY the styled letters "${text}" directly onto the scene), and keep all faces and unedited regions of the base image 100% unchanged.`;

@@ -122,13 +122,49 @@ export async function flattenCompositeToDataUrl({
   // Draw text layers
   for (const t of textLayers) {
     const pxSize = Math.round((t.fontSize / 1024) * fullW);
+    const curve = Number(t.curve || 0);
     ctx.save();
     ctx.font = `600 ${pxSize}px ${t.fontFamily || 'Inter, system-ui, sans-serif'}`;
     ctx.textBaseline = 'top';
     const x = t.x * fullW;
     const y = t.y * fullH;
+    const metrics = ctx.measureText(t.text);
+
+    if (Math.abs(curve) > 2 && t.text.length > 0) {
+      const textW = Math.max(metrics.width, pxSize * 2);
+      const bend = (curve / 100) * (textW * 0.34);
+      const baseTop = curve > 0 ? Math.max(pxSize * 0.4, bend * 0.55) : pxSize * 0.4;
+      const p0 = { x, y: y + baseTop + pxSize * 0.5 };
+      const p1 = { x: x + textW / 2, y: p0.y - bend };
+      const p2 = { x: x + textW, y: p0.y };
+
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = t.color || '#ffffff';
+      const chars = Array.from(t.text);
+      const widths = chars.map((ch) => ctx.measureText(ch).width);
+      const totalW = widths.reduce((a, b) => a + b, 0) || 1;
+      let acc = 0;
+      for (let i = 0; i < chars.length; i++) {
+        const u = (acc + widths[i] / 2) / totalW;
+        acc += widths[i];
+        const omt = 1 - u;
+        const bx = omt * omt * p0.x + 2 * omt * u * p1.x + u * u * p2.x;
+        const by = omt * omt * p0.y + 2 * omt * u * p1.y + u * u * p2.y;
+        const dx = 2 * omt * (p1.x - p0.x) + 2 * u * (p2.x - p1.x);
+        const dy = 2 * omt * (p1.y - p0.y) + 2 * u * (p2.y - p1.y);
+        const angle = Math.atan2(dy, dx);
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.rotate(angle);
+        ctx.fillText(chars[i], 0, 0);
+        ctx.restore();
+      }
+      ctx.restore();
+      continue;
+    }
+
     if (t.bgColor && t.bgColor !== 'transparent') {
-      const metrics = ctx.measureText(t.text);
       const padX = pxSize * 0.35;
       const padY = pxSize * 0.2;
       ctx.fillStyle = t.bgColor;

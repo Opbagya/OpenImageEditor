@@ -60,6 +60,7 @@ export interface TextLayer {
   color: string;
   fontFamily: string;
   bgColor: string;
+  curve?: number; // -100..100 (0 = straight)
 }
 
 export interface SvgOverlayLayer {
