@@ -362,19 +362,26 @@ export function App() {
         compressForAi(project.baseImageDataUrl, 1280, 'image/jpeg', 0.86),
         compressForAi(fontRefDataUrl, 1024, 'image/jpeg', 0.92)
       ]);
-      const px = Math.round(x * 100);
-      const py = Math.round(y * 100);
-      const ny = Math.round(y * 1000);
-      const nx = Math.round(x * 1000);
+      const boxW = Math.min(0.54, Math.max(0.16, text.length * 0.026));
+      const boxH = 0.11;
+      const bx = Math.max(0.02, Math.min(0.98 - boxW, x - boxW / 2));
+      const by = Math.max(0.02, Math.min(0.98 - boxH, y - boxH / 2));
+      const px = Math.round((bx + boxW / 2) * 100);
+      const py = Math.round((by + boxH / 2) * 100);
+      const ymin = Math.round(by * 1000);
+      const xmin = Math.round(bx * 1000);
+      const ymax = Math.round((by + boxH) * 1000);
+      const xmax = Math.round((bx + boxW) * 1000);
       const curveInstruction =
         Math.abs(curve || 0) > 2
           ? ` Arrange the text along a smooth ${(curve || 0) > 0 ? 'upward rainbow' : 'downward smile'} arc (~${Math.abs(Math.round(curve || 0))}% curvature).`
           : '';
       const stylePrompt =
-        `TYPOGRAPHY STYLE TRANSFER: Render the exact text "${text}" onto the base image centered near x=${px}%, y=${py}% (normalized point=[${ny}, ${nx}] in 0..1000).${curveInstruction} ` +
-        `You MUST faithfully copy the EXACT lettering style shown in @fontref: replicate its exact letter shapes, mixed/varied fonts or ransom-note/cutout/hand-drawn/calligraphy/3D/chrome/brush style, exact color palette per letter or word, textures, outlines, stickers/accents, tilt, and graphic finish. ` +
+        `TYPOGRAPHY STYLE TRANSFER (EXACT POSITION & SIZE LOCK): Render the exact text "${text}" onto the base image STRICTLY inside box_2d=[${ymin}, ${xmin}, ${ymax}, ${xmax}] (centered at x=${px}%, y=${py}%, max width ~${Math.round(boxW * 100)}%, max height ~${Math.round(boxH * 100)}%).${curveInstruction} ` +
+        `CRITICAL PLACEMENT & FRAMING RULES: 1) Place "${text}" ONLY inside that exact target box — do NOT shift it to another wall, shelf, or corner, and do NOT enlarge it beyond ${Math.round(boxW * 100)}% width. 2) NEVER zoom in, crop, or enlarge the base photo — keep the exact full original framing 100% intact. ` +
+        `3) You MUST faithfully copy the EXACT lettering style shown in @fontref: replicate its exact letter shapes, mixed/varied fonts or ransom-note/cutout/hand-drawn/calligraphy/3D/chrome/brush style, exact color palette per letter or word, textures, outlines, stickers/accents, tilt, and graphic finish. ` +
         `Do NOT substitute a generic sans-serif or generic neon glow font—the rendered letters for "${text}" must look unmistakably like they belong to the exact same design set as @fontref. ` +
-        `Ignore any white/plain background behind the letters in @fontref (render ONLY the styled letters "${text}" directly onto the scene), and keep all faces and unedited regions of the base image 100% unchanged.`;
+        `4) Ignore any white/plain background behind the letters in @fontref (render ONLY the styled letters "${text}" directly onto the scene), match the scene's ambient lighting/surface depth, and keep all faces and unedited regions 100% unchanged.`;
 
       const res = await runAiEdit(serverAvailable, {
         providerId: targetProviderId,
@@ -388,13 +395,13 @@ export function App() {
             dataUrl: fastFontRef || fontRefDataUrl,
             width: 768,
             height: 768,
-            x,
-            y,
-            w: 0.3,
-            h: 0.15,
+            x: bx,
+            y: by,
+            w: boxW,
+            h: boxH,
             mode: 'reference',
             opacity: 1,
-            instruction: `Use the exact font & lettering style of @fontref to write "${text}".`
+            instruction: `Use the exact font & lettering style of @fontref to write "${text}" strictly inside box_2d=[${ymin}, ${xmin}, ${ymax}, ${xmax}].`
           }
         ],
         regions: [],
@@ -404,6 +411,11 @@ export function App() {
       if (res.images?.length > 0) {
         setVariants(res.images);
         const first = res.images[0];
+        const textObj: DetectedObject = {
+          id: `obj-text-${Date.now()}`,
+          label: text.slice(0, 28),
+          bbox: { x: bx, y: by, w: boxW, h: boxH }
+        };
         const img = new Image();
         img.onload = () => {
           setProject((prev) => ({
@@ -416,6 +428,13 @@ export function App() {
               prev
             )
           }));
+          setDetectedObjects((prevObjs) => {
+            const merged = [...prevObjs.filter((o) => o.label !== textObj.label), textObj];
+            detectedCacheRef.current.set(first, merged);
+            return merged;
+          });
+          setShowDetectedObjects(true);
+          setSelectedObjectId(textObj.id);
         };
         img.src = first;
       } else if (res.textReply) {
@@ -734,7 +753,11 @@ export function App() {
     });
   };
 
-  const handleExecuteEdit = async (overridePrompt?: string, regionsOverride?: EditRegion[]) => {
+  const handleExecuteEdit = async (
+    overridePrompt?: string,
+    regionsOverride?: EditRegion[],
+    postEditObjects?: DetectedObject[]
+  ) => {
     setIsRunning(true);
     try {
       const targetProviderId = selectedAgentId ? `agent:${selectedAgentId}` : providersState?.activeProvider || 'google';
@@ -818,8 +841,63 @@ export function App() {
           setPrompt('');
           setSelectedAttachmentId(null);
           setSelectedRegionId(null);
-          setShowDetectedObjects(false);
-          setSelectedObjectId(null);
+
+          if (postEditObjects && postEditObjects.length > 0) {
+            const sorted = [...postEditObjects].sort((a, b) => b.bbox.w * b.bbox.h - a.bbox.w * a.bbox.h);
+            detectedCacheRef.current.set(first, sorted);
+            setDetectedObjects(sorted);
+            setShowDetectedObjects(true);
+            setSelectedObjectId(postEditObjects[0].id);
+          } else {
+            const nonRemovalRegions = activeRegions.filter(
+              (r) => !String(r.instruction || '').trim().toLowerCase().startsWith('remove ')
+            );
+            if (nonRemovalRegions.length > 0) {
+              const created: DetectedObject[] = nonRemovalRegions.map((r, idx) => ({
+                id: `obj-edit-${Date.now()}-${idx}`,
+                label: (r.instruction || r.label || overridePrompt || prompt || 'Edited element').slice(0, 28),
+                bbox: r.bbox
+              }));
+              setDetectedObjects((prevObjs) => {
+                const kept = prevObjs.filter(
+                  (o) =>
+                    !created.some(
+                      (c) =>
+                        Math.abs(o.bbox.x - c.bbox.x) < 0.08 &&
+                        Math.abs(o.bbox.y - c.bbox.y) < 0.08
+                    )
+                );
+                const merged = [...kept, ...created].sort((a, b) => b.bbox.w * b.bbox.h - a.bbox.w * a.bbox.h);
+                detectedCacheRef.current.set(first, merged);
+                return merged;
+              });
+              setShowDetectedObjects(true);
+              setSelectedObjectId(created[0].id);
+            } else {
+              setShowDetectedObjects(false);
+              setSelectedObjectId(null);
+              // Auto-scan newly added/edited elements in background so they stay clickable & editable
+              const editText = (overridePrompt || prompt || '').trim();
+              if (editText && !editText.toLowerCase().startsWith('remove ')) {
+                detectObjectsWithAi(serverAvailable, {
+                  providerId: targetProviderId,
+                  baseImageDataUrl: first
+                })
+                  .then((objs) => {
+                    if (!objs?.length) return;
+                    const sorted = [...objs].sort((a, b) => b.bbox.w * b.bbox.h - a.bbox.w * a.bbox.h);
+                    detectedCacheRef.current.set(first, sorted);
+                    if (projectRef.current.baseImageDataUrl === first) {
+                      setDetectedObjects(sorted);
+                      setShowDetectedObjects(true);
+                    }
+                  })
+                  .catch(() => {
+                    // Silent background scan — ignore if unavailable
+                  });
+              }
+            }
+          }
         };
         img.src = first;
       } else if (res.textReply) {
@@ -974,14 +1052,26 @@ export function App() {
     const fromY = Math.round((obj.bbox.y + obj.bbox.h / 2) * 100);
     const toX = Math.round((nextBbox.x + nextBbox.w / 2) * 100);
     const toY = Math.round((nextBbox.y + nextBbox.h / 2) * 100);
+    const sy1 = Math.round(obj.bbox.y * 1000);
+    const sx1 = Math.round(obj.bbox.x * 1000);
+    const sy2 = Math.round((obj.bbox.y + obj.bbox.h) * 1000);
+    const sx2 = Math.round((obj.bbox.x + obj.bbox.w) * 1000);
+    const ty1 = Math.round(nextBbox.y * 1000);
+    const tx1 = Math.round(nextBbox.x * 1000);
+    const ty2 = Math.round((nextBbox.y + nextBbox.h) * 1000);
+    const tx2 = Math.round((nextBbox.x + nextBbox.w) * 1000);
     const extraAdvice = advice?.trim() ? ` Additional user instruction: "${advice.trim()}".` : '';
+    const updatedMovedObjects = detectedObjects.map((d) =>
+      d.id === obj.id ? { ...d, bbox: nextBbox } : d
+    );
     showToast(`Moving & blending ${obj.label}...`);
     await handleExecuteEdit(
-      `OBJECT RELOCATION (NO DUPLICATES ALLOWED): ` +
-        `1) COMPLETELY REMOVE "${obj.label}" from Selection #1 (center ${fromX}%, ${fromY}%). Reconstruct Selection #1 using ONLY the natural surrounding background (e.g., snow, sky, grass, floor, wall, trees — match the exact textures adjacent to Selection #1). DO NOT invent, hallucinate, or insert any unrelated object, building, person, or animal into Selection #1. ` +
-        `2) PLACE that "${obj.label}" ONLY at Selection #2 (center ${toX}%, ${toY}%, size ${toW}% x ${toH}%, ~${scalePct}% scale). There must be ONLY ONE "${obj.label}" in the final image (at Selection #2, zero copy left at Selection #1). ` +
-        `3) Match Selection #2's local lighting, color temperature, ground/surface contact shadows, realistic perspective, and depth-of-field blur so it looks 100% photographed there.${extraAdvice}`,
-      moveRegions
+      `OBJECT RELOCATION (ZERO DUPLICATES & EXACT SIZE LOCK): ` +
+        `1) COMPLETELY ERASE "${obj.label}" from Selection #1 (box_2d=[${sy1}, ${sx1}, ${sy2}, ${sx2}], center ${fromX}%, ${fromY}%). Reconstruct Selection #1 using ONLY the uninterrupted background behind it (wall, shelf, arch, snow, sky, grass, floor, trees — match the exact textures adjacent to Selection #1). DO NOT leave any trace, ghost, or duplicate of "${obj.label}" in Selection #1, and DO NOT invent unrelated objects there. ` +
+        `2) PLACE that "${obj.label}" STRICTLY inside Selection #2 (box_2d=[${ty1}, ${tx1}, ${ty2}, ${tx2}], center ${toX}%, ${toY}%, exact width ${toW}% x height ${toH}%, ~${scalePct}% scale). NEVER enlarge it beyond Selection #2, NEVER shift it outside Selection #2, and NEVER zoom or crop the photo. There must be ONLY ONE "${obj.label}" in the final image (at Selection #2). ` +
+        `3) Match Selection #2's exact local lighting, surface/architectural context, color temperature, contact shadows, perspective, and depth-of-field blur.${extraAdvice}`,
+      moveRegions,
+      updatedMovedObjects
     );
   };
 

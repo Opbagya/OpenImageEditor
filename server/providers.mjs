@@ -59,7 +59,10 @@ function buildCompositePrompt({ prompt, style, attachments = [], regions = [], q
   }
 
   sections.push(
-    'PHOTOREALISTIC SCENE INTEGRATION: Any added or modified objects, animals, or elements must match the scene’s exact camera perspective, realistic scale, background depth-of-field blur, ambient lighting direction, color temperature, contact shadows on the ground/snow, and atmospheric haze so nothing ever looks pasted-on or sticker-like.'
+    'EXACT SCALE, FRAMING & POSITION LOCK: Preserve the exact original camera framing, zoom, aspect ratio, and background crop 100% — NEVER zoom in, enlarge, crop, or shift the scene. Any added, styled, or moved element MUST stay strictly inside its specified Selection box_2d / target coordinates at its exact requested size and never be blown up or relocated elsewhere.'
+  );
+  sections.push(
+    'SCENE, SURROUNDINGS & CULTURAL/ARCHITECTURAL FIT: Before adding or modifying anything, carefully analyze the entire scene — the venue/location type (e.g., Indian luxury hotel lobby vs. Western minimalist boutique hotel vs. cozy home vs. snowy alpine outdoors vs. urban street), architecture, interior decor, furniture, cultural cues, time of day, and ambient lighting. Every added element (e.g., potted plant & planter material, chauffeur/person & uniform/attire, animal, prop, signage, or lettering) MUST authentically belong to that exact setting and regional/architectural style (for example, an indoor hotel lobby gets a manicured indoor architectural planter suited to that hotel, never a wild outdoor jungle bush). Match camera perspective, depth-of-field blur, lighting direction, color temperature, and ground/surface contact shadows so nothing ever looks pasted-on.'
   );
   sections.push(
     'CRITICAL IDENTITY & FACE PRESERVATION: Preserve all faces 100% identically — do NOT alter facial structure, bone structure, jawline, eyes, nose, mouth, skin texture, skin tone, or likeness (unless explicitly asked). Keep all unedited details, lighting, and natural look completely unchanged outside the requested changes.'
