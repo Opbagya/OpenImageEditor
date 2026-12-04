@@ -109,6 +109,48 @@ export function App() {
   const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
   const fontPickCallbackRef = useRef<((dataUrl: string, name: string) => void) | null>(null);
   const detectedCacheRef = useRef<Map<string, DetectedObject[]>>(new Map());
+  const faceCacheRef = useRef<Map<string, BBox[]>>(new Map());
+
+  const resolveProtectedFaceBoxes = async (baseDataUrl: string, targetProviderId: string): Promise<BBox[]> => {
+    const cached = faceCacheRef.current.get(baseDataUrl);
+    if (cached) return cached;
+
+    // 1. Try known person head boxes from already-scanned objects
+    const fromDetected = detectedObjects
+      .filter((o) => /\b(person|man|woman|boy|girl|face|couple|people|child|kid)\b/i.test(o.label))
+      .map((o) => ({
+        x: o.bbox.x,
+        y: o.bbox.y,
+        w: o.bbox.w,
+        h: Math.min(o.bbox.h, Math.max(0.12, o.bbox.h * 0.42))
+      }));
+
+    // 2. Always run fast AI face-box scan so browsers without FaceDetector (Brave, Safari, iOS)
+    // still get pixel-accurate face bounding boxes in parallel with runAiEdit.
+    try {
+      const faces = await detectObjectsWithAi(serverAvailable, {
+        providerId: targetProviderId,
+        baseImageDataUrl: baseDataUrl,
+        facesOnly: true
+      });
+      if (faces?.length) {
+        const padded = faces.map((f) => ({
+          x: Math.max(0, f.bbox.x - f.bbox.w * 0.14),
+          y: Math.max(0, f.bbox.y - f.bbox.h * 0.16),
+          w: Math.min(1, f.bbox.w * 1.28),
+          h: Math.min(1, f.bbox.h * 1.32)
+        }));
+        faceCacheRef.current.set(baseDataUrl, padded);
+        return padded;
+      }
+    } catch {
+      // Fallback to detected person head boxes
+    }
+    if (fromDetected.length > 0) {
+      faceCacheRef.current.set(baseDataUrl, fromDetected);
+    }
+    return fromDetected;
+  };
   const [exportOpen, setExportOpen] = useState(false);
   const [onlineSearchOpen, setOnlineSearchOpen] = useState(false);
   const [onlineSearchSource, setOnlineSearchSource] = useState<OnlineSource>('pinterest');
@@ -383,41 +425,36 @@ export function App() {
         `Do NOT substitute a generic sans-serif or generic neon glow font—the rendered letters for "${text}" must look unmistakably like they belong to the exact same design set as @fontref. ` +
         `4) Ignore any white/plain background behind the letters in @fontref (render ONLY the styled letters "${text}" directly onto the scene), match the scene's ambient lighting/surface depth, and keep all faces and unedited regions 100% unchanged.`;
 
-      const res = await runAiEdit(serverAvailable, {
-        providerId: targetProviderId,
-        prompt: stylePrompt,
-        baseImageDataUrl: fastBase || project.baseImageDataUrl,
-        attachments: [
-          {
-            id: `fontref-${Date.now()}`,
-            tag: '@fontref',
-            name: fontRefName || 'font-style',
-            dataUrl: fastFontRef || fontRefDataUrl,
-            width: 768,
-            height: 768,
-            x: bx,
-            y: by,
-            w: boxW,
-            h: boxH,
-            mode: 'reference',
-            opacity: 1,
-            instruction: `Use the exact font & lettering style of @fontref to write "${text}" strictly inside box_2d=[${ymin}, ${xmin}, ${ymax}, ${xmax}].`
-          }
-        ],
-        regions: [],
-        queue: []
-      });
+      const [res, protectedHeads] = await Promise.all([
+        runAiEdit(serverAvailable, {
+          providerId: targetProviderId,
+          prompt: stylePrompt,
+          baseImageDataUrl: fastBase || project.baseImageDataUrl,
+          attachments: [
+            {
+              id: `fontref-${Date.now()}`,
+              tag: '@fontref',
+              name: fontRefName || 'font-style',
+              dataUrl: fastFontRef || fontRefDataUrl,
+              width: 768,
+              height: 768,
+              x: bx,
+              y: by,
+              w: boxW,
+              h: boxH,
+              mode: 'reference',
+              opacity: 1,
+              instruction: `Use the exact font & lettering style of @fontref to write "${text}" strictly inside box_2d=[${ymin}, ${xmin}, ${ymax}, ${xmax}].`
+            }
+          ],
+          regions: [],
+          queue: []
+        }),
+        resolveProtectedFaceBoxes(project.baseImageDataUrl, targetProviderId)
+      ]);
 
       if (res.images?.length > 0) {
         const rawFirst = res.images[0];
-        const protectedHeads = detectedObjects
-          .filter((o) => /\b(person|man|woman|boy|girl|face|couple|people|child|kid)\b/i.test(o.label))
-          .map((o) => ({
-            x: o.bbox.x,
-            y: o.bbox.y,
-            w: o.bbox.w,
-            h: Math.min(o.bbox.h, Math.max(0.12, o.bbox.h * 0.42))
-          }));
         const guarded = await preserveFacesAndUneditedPixels({
           originalDataUrl: project.baseImageDataUrl,
           aiDataUrl: rawFirst,
@@ -835,16 +872,27 @@ export function App() {
         }
       }
 
-      const res = await runAiEdit(serverAvailable, {
-        providerId: targetProviderId,
-        prompt: overridePrompt ?? prompt,
-        baseImageDataUrl: fastBase || project.baseImageDataUrl,
-        maskDataUrl: fastMask,
-        annotatedDataUrl: fastAnnotated,
-        attachments: fastAttachments,
-        regions: activeRegions,
-        queue: effectiveQueue
-      });
+      const combinedPromptText = [overridePrompt || prompt || '', ...activeRegions.map((r) => r.instruction)].join(' ');
+      const allowFaceChanges =
+        /\b(face|faces|smile|eyes|nose|mouth|beard|hair|makeup|glasses|sunglasses|portrait|person|people|man|woman|boy|girl|outfit|clothes|dress|shirt|jacket|skin|age)\b/i.test(
+          combinedPromptText
+        );
+
+      const [res, protectedHeads] = await Promise.all([
+        runAiEdit(serverAvailable, {
+          providerId: targetProviderId,
+          prompt: overridePrompt ?? prompt,
+          baseImageDataUrl: fastBase || project.baseImageDataUrl,
+          maskDataUrl: fastMask,
+          annotatedDataUrl: fastAnnotated,
+          attachments: fastAttachments,
+          regions: activeRegions,
+          queue: effectiveQueue
+        }),
+        !allowFaceChanges && project.baseImageDataUrl
+          ? resolveProtectedFaceBoxes(project.baseImageDataUrl, targetProviderId)
+          : Promise.resolve([] as BBox[])
+      ]);
 
       if (res.svgOverlay) {
         const nextSvg: SvgOverlayLayer = {
@@ -862,23 +910,10 @@ export function App() {
 
       if (res.images?.length > 0) {
         const rawFirst = res.images[0];
-        const combinedPromptText = [overridePrompt || prompt || '', ...activeRegions.map((r) => r.instruction)].join(' ');
         const isGlobalPrompt = /\b(entire image|whole photo|whole image|entire photo|everywhere|relight all|color grade)\b/i.test(
           combinedPromptText
         );
         const shouldPreserveOutside = activeRegions.length > 0 && !isGlobalPrompt;
-        const allowFaceChanges =
-          /\b(face|faces|smile|eyes|nose|mouth|beard|hair|makeup|glasses|sunglasses|portrait|person|people|man|woman|boy|girl|outfit|clothes|dress|shirt|jacket|skin|age)\b/i.test(
-            combinedPromptText
-          );
-        const protectedHeads = detectedObjects
-          .filter((o) => /\b(person|man|woman|boy|girl|face|couple|people|child|kid)\b/i.test(o.label))
-          .map((o) => ({
-            x: o.bbox.x,
-            y: o.bbox.y,
-            w: o.bbox.w,
-            h: Math.min(o.bbox.h, Math.max(0.12, o.bbox.h * 0.42))
-          }));
 
         const guarded = project.baseImageDataUrl
           ? await preserveFacesAndUneditedPixels({

@@ -775,7 +775,14 @@ const DETECT_PROMPT =
   'For each distinct subject, return ONLY a JSON object with "label" (1-3 words) and "box_2d" (tight [ymin, xmin, ymax, xmax] integers 0..1000). ' +
   'Return ONLY a JSON array.';
 
-function buildDetectPrompt(knownTexts?: string[], targetBbox?: BBox): string {
+function buildDetectPrompt(knownTexts?: string[], targetBbox?: BBox, facesOnly?: boolean): string {
+  if (facesOnly) {
+    return (
+      'Detect ONLY every human face/head visible in this image (including small, side-profile, or partially visible faces). ' +
+      'Return ONLY a JSON array with keys "label" ("face") and "box_2d" ([ymin, xmin, ymax, xmax] integers 0..1000 tightly enclosing each person\'s face, hair, and chin). ' +
+      'If no human faces are visible, return [].'
+    );
+  }
   if (targetBbox) {
     const ymin = Math.round(targetBbox.y * 1000);
     const xmin = Math.round(targetBbox.x * 1000);
@@ -882,10 +889,10 @@ function parseDetectedObjects(rawText: string): DetectedObject[] {
 
 export async function detectObjectsWithAi(
   serverAvailable: boolean,
-  payload: { providerId?: string; baseImageDataUrl: string; knownTexts?: string[]; targetBbox?: BBox }
+  payload: { providerId?: string; baseImageDataUrl: string; knownTexts?: string[]; targetBbox?: BBox; facesOnly?: boolean }
 ): Promise<DetectedObject[]> {
   const compactImage = await downscaleForVision(payload.baseImageDataUrl);
-  const promptText = buildDetectPrompt(payload.knownTexts, payload.targetBbox);
+  const promptText = buildDetectPrompt(payload.knownTexts, payload.targetBbox, payload.facesOnly);
 
   if (serverAvailable) {
     const res = await fetch('/api/detect-objects', {
@@ -895,7 +902,8 @@ export async function detectObjectsWithAi(
         providerId: payload.providerId,
         baseImageDataUrl: compactImage,
         knownTexts: payload.knownTexts || [],
-        targetBbox: payload.targetBbox
+        targetBbox: payload.targetBbox,
+        facesOnly: Boolean(payload.facesOnly)
       })
     });
     const data = await res.json();

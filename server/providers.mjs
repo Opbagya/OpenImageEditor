@@ -376,7 +376,14 @@ const DETECT_PROMPT =
   'For each distinct subject, return ONLY a JSON object with "label" (1-3 words) and "box_2d" (tight [ymin, xmin, ymax, xmax] integers 0..1000). ' +
   'Return ONLY a JSON array.';
 
-function buildDetectPrompt(knownTexts, targetBbox) {
+function buildDetectPrompt(knownTexts, targetBbox, facesOnly) {
+  if (facesOnly) {
+    return (
+      'Detect ONLY every human face/head visible in this image (including small, side-profile, or partially visible faces). ' +
+      'Return ONLY a JSON array with keys "label" ("face") and "box_2d" ([ymin, xmin, ymax, xmax] integers 0..1000 tightly enclosing each person\'s face, hair, and chin). ' +
+      'If no human faces are visible, return [].'
+    );
+  }
   if (targetBbox && typeof targetBbox === 'object') {
     const ymin = Math.round((targetBbox.y || 0) * 1000);
     const xmin = Math.round((targetBbox.x || 0) * 1000);
@@ -453,7 +460,7 @@ function parseDetectedObjectsServer(rawText) {
   return results;
 }
 
-export async function detectObjectsJob({ providerId, baseImageDataUrl, knownTexts, targetBbox }) {
+export async function detectObjectsJob({ providerId, baseImageDataUrl, knownTexts, targetBbox, facesOnly }) {
   const vault = await readVaultRaw();
   const pid = String(providerId || vault.activeProvider || 'google');
   const effectiveId = pid.startsWith('agent:') ? 'google' : pid;
@@ -463,7 +470,7 @@ export async function detectObjectsJob({ providerId, baseImageDataUrl, knownText
 
   const m = String(baseImageDataUrl || '').match(/^data:([^;]+);base64,(.+)$/);
   if (!m) throw new Error('Invalid image for object scan.');
-  const promptText = buildDetectPrompt(knownTexts, targetBbox);
+  const promptText = buildDetectPrompt(knownTexts, targetBbox, facesOnly);
 
   if (effectiveId === 'google' || (effectiveId === 'custom' && cfg.customKey?.format === 'google-gemini')) {
     const addr = effectiveId === 'custom' ? String(cfg.customKey?.address || '').replace(/\/$/, '') : 'https://generativelanguage.googleapis.com/v1beta';
