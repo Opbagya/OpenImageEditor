@@ -11,6 +11,7 @@ import {
   MousePointer2,
   Move,
   Pencil,
+  RotateCw,
   ScanSearch,
   Square,
   Trash2,
@@ -32,6 +33,18 @@ import type {
 } from '../types';
 import { buildCssFilterString, computeBBox } from '../utils/canvasMath';
 import { extractImageUrlFromDrop } from './OnlineSearchModal';
+
+let _measureCtx: CanvasRenderingContext2D | null = null;
+function measureText28Px(text: string, fontFamily: string): number {
+  if (typeof document === 'undefined') return Math.max(40, text.length * 14);
+  if (!_measureCtx) {
+    const c = document.createElement('canvas');
+    _measureCtx = c.getContext('2d');
+  }
+  if (!_measureCtx) return Math.max(40, text.length * 14);
+  _measureCtx.font = `600 28px ${fontFamily || 'Inter, system-ui, sans-serif'}`;
+  return Math.max(36, _measureCtx.measureText(text).width);
+}
 
 export interface CanvasInteractiveOverlay {
   mode: 'bg-refine' | 'watermark-remove' | 'privacy-blur';
@@ -201,10 +214,25 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 }) => {
   const frameRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const [framePxWidth, setFramePxWidth] = useState(600);
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
   const onZoomChangeRef = useRef(onZoomChange);
   onZoomChangeRef.current = onZoomChange;
+
+  useEffect(() => {
+    const el = frameRef.current;
+    if (!el) return;
+    const update = () => {
+      const w = el.clientWidth || el.getBoundingClientRect().width;
+      if (w > 20) setFramePxWidth(w);
+    };
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [baseImageDataUrl]);
 
   // Non-passive wheel listener so trackpad pinch zooms ONLY the canvas (and stops cleanly at limits) instead of force-zooming the whole page
   useEffect(() => {
@@ -245,7 +273,18 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const [drawingPoints, setDrawingPoints] = useState<Point[]>([]);
   const [isDrawing, setIsDrawing] = useState(false);
   const [dragState, setDragState] = useState<{
-    kind: 'move-att' | 'resize-att' | 'move-text' | 'resize-text' | 'curve-text' | 'move-crop' | 'resize-crop' | 'move-obj' | 'resize-obj';
+    kind:
+      | 'move-att'
+      | 'resize-att'
+      | 'move-text'
+      | 'resize-text'
+      | 'resize-text-bl'
+      | 'curve-text'
+      | 'rotate-text'
+      | 'move-crop'
+      | 'resize-crop'
+      | 'move-obj'
+      | 'resize-obj';
     id: string;
     startX: number;
     startY: number;
@@ -385,15 +424,18 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       return;
     }
     if (textDraft.mode === 'add') {
+      const autoSize = Math.max(24, Math.min(44, Math.round(44 * (14 / Math.max(14, trimmed.length)))));
+      const estHalfW = Math.min(0.4, (trimmed.length * autoSize * 0.55) / 1024 / 2);
+      const safeX = Math.max(0.04, Math.min(0.94 - estHalfW * 2, textDraft.x));
       onAddTextLayer({
         id: `txt-${Date.now()}`,
         text: trimmed,
-        x: textDraft.x,
+        x: safeX,
         y: textDraft.y,
-        fontSize: 44,
+        fontSize: autoSize,
         color: '#ffffff',
         fontFamily: 'Inter, system-ui, sans-serif',
-        bgColor: 'rgba(0,0,0,0.45)'
+        bgColor: 'transparent'
       });
     } else {
       onUpdateTextLayer(textDraft.id, { text: trimmed });
@@ -590,18 +632,37 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         });
       } else if (dragState.kind === 'move-text') {
         onUpdateTextLayer(dragState.id, {
-          x: Math.max(0.02, Math.min(0.92, dragState.origX + dx)),
-          y: Math.max(0.02, Math.min(0.92, dragState.origY + dy))
+          x: Math.max(-0.2, Math.min(0.92, dragState.origX + dx)),
+          y: Math.max(-0.05, Math.min(0.94, dragState.origY + dy))
         });
       } else if (dragState.kind === 'resize-text') {
         onUpdateTextLayer(dragState.id, {
-          fontSize: Math.round(Math.max(16, Math.min(180, dragState.origW + (dx + dy) * 140)))
+          fontSize: Math.round(Math.max(14, Math.min(180, dragState.origW + (dx + dy) * 140)))
+        });
+      } else if (dragState.kind === 'resize-text-bl') {
+        onUpdateTextLayer(dragState.id, {
+          fontSize: Math.round(Math.max(14, Math.min(180, dragState.origW + (-dx + dy) * 140)))
         });
       } else if (dragState.kind === 'curve-text') {
-        const raw = Math.round(Math.max(-100, Math.min(100, dragState.origW - dy * 260)));
+        const raw = Math.round(Math.max(-100, Math.min(100, dragState.origW - dy * 300)));
         onUpdateTextLayer(dragState.id, {
           curve: Math.abs(raw) <= 4 ? 0 : raw
         });
+      } else if (dragState.kind === 'rotate-text') {
+        const curAngle = (Math.atan2(e.clientY - dragState.origY, e.clientX - dragState.origX) * 180) / Math.PI;
+        let delta = curAngle - dragState.origW;
+        while (delta > 180) delta -= 360;
+        while (delta < -180) delta += 360;
+        let next = dragState.origH + delta;
+        while (next > 180) next -= 360;
+        while (next < -180) next += 360;
+        for (const snap of [0, 45, -45, 90, -90, 135, -135, 180, -180]) {
+          if (Math.abs(next - snap) <= 3) {
+            next = snap;
+            break;
+          }
+        }
+        onUpdateTextLayer(dragState.id, { rotation: Math.round(next) });
       } else if (dragState.kind === 'move-crop') {
         onChangeCropRect({
           ...cropRect,
@@ -1364,6 +1425,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             {/* Text Layers */}
             {textLayers.map((t) => {
               const isSel = selectedTextId === t.id;
+              const fontPx = Math.max(10, (t.fontSize / 1024) * framePxWidth);
               return (
                 <div
                   key={t.id}
@@ -1388,10 +1450,15 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     left: `${t.x * 100}%`,
                     top: `${t.y * 100}%`,
                     color: t.color,
-                    backgroundColor: t.bgColor,
-                    fontSize: `clamp(10px, ${(t.fontSize / 1024) * 45}vw, 120px)`
+                    backgroundColor: t.bgColor || 'transparent',
+                    fontSize: `${fontPx.toFixed(1)}px`,
+                    lineHeight: 1.15,
+                    transform: t.rotation ? `rotate(${t.rotation}deg)` : undefined,
+                    transformOrigin: 'center center',
+                    textShadow:
+                      !t.bgColor || t.bgColor === 'transparent' ? '0 2px 10px rgba(0,0,0,0.65)' : undefined
                   }}
-                  className={`group absolute px-2 py-0.5 rounded font-semibold cursor-move whitespace-nowrap transition-shadow ${
+                  className={`group absolute px-1.5 py-0.5 rounded font-semibold cursor-move whitespace-nowrap transition-shadow ${
                     isSel
                       ? 'ring-2 ring-[#7baaf7] border border-transparent shadow-[0_0_0_4px_rgba(123,170,247,0.18)]'
                       : 'border border-dashed border-white/25 hover:border-[#7baaf7]/70'
@@ -1401,20 +1468,30 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     {Math.abs(t.curve || 0) > 2 ? (
                       (() => {
                         const curveVal = t.curve || 0;
-                        const vw = Math.max(120, Math.max(4, t.text.length) * 26);
-                        const sag = (curveVal / 100) * (vw * 0.42);
-                        const arcHeight = Math.abs(sag);
-                        const vh = Math.max(54, arcHeight + 48);
-                        const baseY = curveVal > 0 ? vh - 16 : 26;
-                        const cy = curveVal > 0 ? baseY - 2 * arcHeight : baseY + 2 * arcHeight;
-                        const d = `M 10,${baseY} Q ${vw / 2},${cy} ${vw - 10},${baseY}`;
+                        const textW = measureText28Px(t.text, t.fontFamily);
+                        const theta = (Math.abs(curveVal) / 100) * Math.PI * 1.1;
+                        const R = Math.max(26, textW / theta);
+                        const chordW = theta <= Math.PI ? 2 * R * Math.sin(theta / 2) : 2 * R;
+                        const sagH = R * (1 - Math.cos(Math.min(Math.PI, theta / 2)));
+                        const vw = Math.max(48, chordW + 22);
+                        const vh = Math.max(38, sagH + 36);
+                        const cx = vw / 2;
+                        const cy = curveVal > 0 ? 18 + R : vh - 18 - R;
+                        const halfT = theta / 2;
+                        const sx = cx - R * Math.sin(halfT);
+                        const ex = cx + R * Math.sin(halfT);
+                        const sy = curveVal > 0 ? cy - R * Math.cos(halfT) : cy + R * Math.cos(halfT);
+                        const ey = sy;
+                        const largeArc = theta > Math.PI ? 1 : 0;
+                        const sweep = curveVal > 0 ? 1 : 0;
+                        const d = `M ${sx.toFixed(1)},${sy.toFixed(1)} A ${R.toFixed(1)},${R.toFixed(1)} 0 ${largeArc},${sweep} ${ex.toFixed(1)},${ey.toFixed(1)}`;
                         return (
                           <svg
-                            viewBox={`0 0 ${vw} ${vh}`}
+                            viewBox={`0 0 ${vw.toFixed(1)} ${vh.toFixed(1)}`}
                             className="block overflow-visible pointer-events-none"
                             style={{
-                              width: `${(vw / 28).toFixed(2)}em`,
-                              height: `${(vh / 28).toFixed(2)}em`
+                              width: `${(vw / 28).toFixed(3)}em`,
+                              height: `${(vh / 28).toFixed(3)}em`
                             }}
                           >
                             <defs>
@@ -1441,6 +1518,56 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   </span>
                   {isSel && (
                     <>
+                      {/* Top-Right Corner: Rotate / Angle Handle (standard in image editors) */}
+                      <button
+                        type="button"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          const boxEl = (e.currentTarget as HTMLElement).parentElement;
+                          const rect = boxEl?.getBoundingClientRect();
+                          const centerX = rect ? rect.left + rect.width / 2 : e.clientX;
+                          const centerY = rect ? rect.top + rect.height / 2 : e.clientY;
+                          const startAngle = (Math.atan2(e.clientY - centerY, e.clientX - centerX) * 180) / Math.PI;
+                          setDragState({
+                            kind: 'rotate-text',
+                            id: t.id,
+                            startX: e.clientX,
+                            startY: e.clientY,
+                            origX: centerX,
+                            origY: centerY,
+                            origW: startAngle,
+                            origH: t.rotation || 0
+                          });
+                        }}
+                        data-tooltip="Drag to rotate angle"
+                        aria-label="Drag to rotate text angle"
+                        className="absolute -top-2.5 -right-2.5 w-5 h-5 rounded-full bg-[#7baaf7] border-2 border-[#131314] cursor-grab active:cursor-grabbing shadow flex items-center justify-center z-20"
+                      >
+                        <RotateCw className="w-2.5 h-2.5 text-[#131314]" />
+                      </button>
+
+                      {/* Bottom-Left Corner: Resize Handle (accessible even when right side reaches screen edge) */}
+                      <button
+                        type="button"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          setDragState({
+                            kind: 'resize-text-bl',
+                            id: t.id,
+                            startX: e.clientX,
+                            startY: e.clientY,
+                            origX: t.x,
+                            origY: t.y,
+                            origW: t.fontSize,
+                            origH: t.fontSize
+                          });
+                        }}
+                        data-tooltip="Drag to resize text"
+                        aria-label="Drag bottom-left corner to resize text"
+                        className="absolute -bottom-1.5 -left-1.5 w-4 h-4 rounded-full bg-[#7baaf7] border-2 border-[#131314] cursor-nesw-resize shadow z-20"
+                      />
+
+                      {/* Bottom-Center: Curve Handle */}
                       <button
                         type="button"
                         onPointerDown={(e) => {
@@ -1458,10 +1585,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         }}
                         data-tooltip="Drag up/down to curve text"
                         aria-label="Drag up or down to curve text"
-                        className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-6 h-2.5 rounded-full bg-[#7baaf7] border-2 border-[#131314] cursor-ns-resize shadow flex items-center justify-center"
+                        className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-6 h-2.5 rounded-full bg-[#7baaf7] border-2 border-[#131314] cursor-ns-resize shadow flex items-center justify-center z-20"
                       >
                         <span className="w-2.5 h-0.5 rounded-full bg-[#131314]/80" />
                       </button>
+
+                      {/* Bottom-Right Corner: Resize Handle */}
                       <button
                         type="button"
                         onPointerDown={(e) => {
@@ -1478,22 +1607,24 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                           });
                         }}
                         data-tooltip="Drag to resize text"
-                        aria-label="Drag to resize text"
-                        className="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 rounded-full bg-[#7baaf7] border-2 border-[#131314] cursor-nwse-resize shadow"
+                        aria-label="Drag bottom-right corner to resize text"
+                        className="absolute -bottom-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#7baaf7] border-2 border-[#131314] cursor-nwse-resize shadow z-20"
                       />
                     </>
                   )}
-                  {dragState?.kind === 'curve-text' && dragState.id === t.id && (
+                  {(dragState?.kind === 'curve-text' || dragState?.kind === 'rotate-text') && dragState.id === t.id && (
                     <div className="pointer-events-none absolute -bottom-8 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#1a1b1d]/95 border border-[#7baaf7]/40 text-[10px] font-medium text-[#7baaf7] whitespace-nowrap shadow-lg">
-                      {Math.abs(t.curve || 0) <= 2
-                        ? 'Straight · 0°'
-                        : `Curve ${(t.curve || 0) > 0 ? '+' : ''}${Math.round(t.curve || 0)}°`}
+                      {dragState.kind === 'rotate-text'
+                        ? `Angle ${(t.rotation || 0) > 0 ? '+' : ''}${Math.round(t.rotation || 0)}°`
+                        : Math.abs(t.curve || 0) <= 2
+                          ? 'Straight · 0°'
+                          : `Curve ${(t.curve || 0) > 0 ? '+' : ''}${Math.round(t.curve || 0)}°`}
                     </div>
                   )}
 
-                  {/* Quick Edit / Delete pill on selected (or hovered) text layer */}
+                  {/* Quick Edit / Delete pill on selected (or hovered) text layer — top-left so top-right Rotate handle stays clear */}
                   <div
-                    className={`absolute -top-7 right-0 flex items-center gap-1 rounded-full bg-[#1e1f20]/95 border border-white/15 px-1.5 py-0.5 shadow-lg transition-opacity ${
+                    className={`absolute -top-8 left-0 flex items-center gap-1 rounded-full bg-[#1e1f20]/95 border border-white/15 px-1.5 py-0.5 shadow-lg transition-opacity ${
                       isSel ? 'opacity-100' : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto'
                     }`}
                   >

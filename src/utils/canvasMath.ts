@@ -123,6 +123,7 @@ export async function flattenCompositeToDataUrl({
   for (const t of textLayers) {
     const pxSize = Math.round((t.fontSize / 1024) * fullW);
     const curve = Number(t.curve || 0);
+    const rotationRad = ((Number(t.rotation || 0) || 0) * Math.PI) / 180;
     ctx.save();
     ctx.font = `600 ${pxSize}px ${t.fontFamily || 'Inter, system-ui, sans-serif'}`;
     ctx.textBaseline = 'top';
@@ -131,49 +132,82 @@ export async function flattenCompositeToDataUrl({
     const metrics = ctx.measureText(t.text);
 
     if (Math.abs(curve) > 2 && t.text.length > 0) {
-      const textW = Math.max(metrics.width, pxSize * 2);
-      const bend = (curve / 100) * (textW * 0.34);
-      const baseTop = curve > 0 ? Math.max(pxSize * 0.4, bend * 0.55) : pxSize * 0.4;
-      const p0 = { x, y: y + baseTop + pxSize * 0.5 };
-      const p1 = { x: x + textW / 2, y: p0.y - bend };
-      const p2 = { x: x + textW, y: p0.y };
+      const chars = Array.from(t.text);
+      const widths = chars.map((ch) => ctx.measureText(ch).width);
+      const totalW = Math.max(metrics.width, widths.reduce((a, b) => a + b, 0), pxSize * 2);
+      const theta = (Math.abs(curve) / 100) * Math.PI * 1.1;
+      const R = Math.max(pxSize * 0.9, totalW / theta);
+      const chordW = theta <= Math.PI ? 2 * R * Math.sin(theta / 2) : 2 * R;
+      const sagH = R * (1 - Math.cos(Math.min(Math.PI, theta / 2)));
+      const boxW = chordW + pxSize * 0.8;
+      const boxH = sagH + pxSize * 1.3;
+      const boxCx = x + boxW / 2;
+      const boxCy = y + boxH / 2;
+
+      ctx.translate(boxCx, boxCy);
+      if (rotationRad) ctx.rotate(rotationRad);
 
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'center';
       ctx.fillStyle = t.color || '#ffffff';
-      const chars = Array.from(t.text);
-      const widths = chars.map((ch) => ctx.measureText(ch).width);
-      const totalW = widths.reduce((a, b) => a + b, 0) || 1;
+      if (!t.bgColor || t.bgColor === 'transparent') {
+        ctx.shadowColor = 'rgba(0,0,0,0.65)';
+        ctx.shadowBlur = Math.max(4, pxSize * 0.2);
+        ctx.shadowOffsetY = Math.max(1, pxSize * 0.06);
+      }
+
+      const topPeakLocalY = -boxH / 2 + pxSize * 0.65;
+      const botPeakLocalY = boxH / 2 - pxSize * 0.65;
+      const centerY = curve > 0 ? topPeakLocalY + R : botPeakLocalY - R;
+
       let acc = 0;
       for (let i = 0; i < chars.length; i++) {
-        const u = (acc + widths[i] / 2) / totalW;
+        const u = (acc + widths[i] / 2) / totalW - 0.5; // -0.5 .. +0.5
         acc += widths[i];
-        const omt = 1 - u;
-        const bx = omt * omt * p0.x + 2 * omt * u * p1.x + u * u * p2.x;
-        const by = omt * omt * p0.y + 2 * omt * u * p1.y + u * u * p2.y;
-        const dx = 2 * omt * (p1.x - p0.x) + 2 * u * (p2.x - p1.x);
-        const dy = 2 * omt * (p1.y - p0.y) + 2 * u * (p2.y - p1.y);
-        const angle = Math.atan2(dy, dx);
-        ctx.save();
-        ctx.translate(bx, by);
-        ctx.rotate(angle);
-        ctx.fillText(chars[i], 0, 0);
-        ctx.restore();
+        const a = u * theta;
+        if (curve > 0) {
+          // Upward rainbow arch
+          const lx = R * Math.sin(a);
+          const ly = centerY - R * Math.cos(a);
+          ctx.save();
+          ctx.translate(lx, ly);
+          ctx.rotate(a);
+          ctx.fillText(chars[i], 0, 0);
+          ctx.restore();
+        } else {
+          // Downward smile arch
+          const lx = R * Math.sin(a);
+          const ly = centerY + R * Math.cos(a);
+          ctx.save();
+          ctx.translate(lx, ly);
+          ctx.rotate(-a);
+          ctx.fillText(chars[i], 0, 0);
+          ctx.restore();
+        }
       }
       ctx.restore();
       continue;
     }
+
+    const boxW = metrics.width + pxSize * 0.35;
+    const boxH = pxSize * 1.25;
+    ctx.translate(x + boxW / 2, y + boxH / 2);
+    if (rotationRad) ctx.rotate(rotationRad);
 
     if (t.bgColor && t.bgColor !== 'transparent') {
       const padX = pxSize * 0.35;
       const padY = pxSize * 0.2;
       ctx.fillStyle = t.bgColor;
       ctx.beginPath();
-      ctx.roundRect(x - padX, y - padY, metrics.width + padX * 2, pxSize * 1.25 + padY * 2, pxSize * 0.25);
+      ctx.roundRect(-boxW / 2 - padX, -boxH / 2 - padY, metrics.width + padX * 2, boxH + padY * 2, pxSize * 0.25);
       ctx.fill();
+    } else {
+      ctx.shadowColor = 'rgba(0,0,0,0.65)';
+      ctx.shadowBlur = Math.max(4, pxSize * 0.2);
+      ctx.shadowOffsetY = Math.max(1, pxSize * 0.06);
     }
     ctx.fillStyle = t.color || '#ffffff';
-    ctx.fillText(t.text, x, y);
+    ctx.fillText(t.text, -boxW / 2, -boxH / 2);
     ctx.restore();
   }
 

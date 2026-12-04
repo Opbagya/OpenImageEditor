@@ -61,6 +61,7 @@ export interface TextLayer {
   fontFamily: string;
   bgColor: string;
   curve?: number; // -100..100 (0 = straight)
+  rotation?: number; // -180..180 degrees
 }
 
 export interface SvgOverlayLayer {
