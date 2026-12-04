@@ -381,14 +381,59 @@ async function detectLocalFaceBoxes(img: HTMLImageElement): Promise<BBox[]> {
       .map((f) => f.boundingBox)
       .filter((b) => b && b.width > 4 && b.height > 4)
       .map((b) => ({
-        x: Math.max(0, (b.x - b.width * 0.22) / w),
-        y: Math.max(0, (b.y - b.height * 0.28) / h),
-        w: Math.min(1, (b.width * 1.44) / w),
-        h: Math.min(1, (b.height * 1.56) / h)
+        x: Math.max(0, b.x / w),
+        y: Math.max(0, b.y / h),
+        w: Math.min(1, b.width / w),
+        h: Math.min(1, b.height / h)
       }));
   } catch {
     return [];
   }
+}
+
+/**
+ * Slices crisp 512px close-up face crops directly from the full-res original photo
+ * so image generation models can see every eye, eyebrow, nose, mouth, jawline, and
+ * skin detail even in wide/full-body photos.
+ */
+export async function cropFaceReferencesFromBase(
+  baseDataUrl: string,
+  faceBoxes: BBox[],
+  maxCrops = 4
+): Promise<string[]> {
+  if (!baseDataUrl || !faceBoxes.length) return [];
+  const img = await loadImg(baseDataUrl).catch(() => null);
+  if (!img) return [];
+  const iw = img.naturalWidth || 1024;
+  const ih = img.naturalHeight || 1024;
+  const out: string[] = [];
+
+  for (const box of faceBoxes.slice(0, maxCrops)) {
+    // Expand crop moderately for full head + hairline context in reference (NOT for pixel stamping)
+    const cx = box.x + box.w / 2;
+    const cy = box.y + box.h / 2;
+    const cw = Math.min(1, Math.max(0.08, box.w * 1.45));
+    const ch = Math.min(1, Math.max(0.08, box.h * 1.45));
+    const sx = Math.max(0, Math.round((cx - cw / 2) * iw));
+    const sy = Math.max(0, Math.round((cy - ch / 2) * ih));
+    const sw = Math.max(16, Math.min(iw - sx, Math.round(cw * iw)));
+    const sh = Math.max(16, Math.min(ih - sy, Math.round(ch * ih)));
+
+    const scale = 512 / Math.max(sw, sh);
+    const tw = Math.max(128, Math.round(sw * scale));
+    const th = Math.max(128, Math.round(sh * scale));
+
+    const c = document.createElement('canvas');
+    c.width = tw;
+    c.height = th;
+    const ctx = c.getContext('2d');
+    if (!ctx) continue;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, tw, th);
+    out.push(c.toDataURL('image/jpeg', 0.94));
+  }
+  return out;
 }
 
 /**
@@ -405,6 +450,7 @@ export async function preserveFacesAndUneditedPixels({
   regions = [],
   preserveOutsideRegions = false,
   allowFaceChanges = false,
+  allowPixelFaceStamp = true,
   protectedFaceBoxes = []
 }: {
   originalDataUrl: string;
@@ -412,6 +458,7 @@ export async function preserveFacesAndUneditedPixels({
   regions?: EditRegion[];
   preserveOutsideRegions?: boolean;
   allowFaceChanges?: boolean;
+  allowPixelFaceStamp?: boolean;
   protectedFaceBoxes?: BBox[];
 }): Promise<{ dataUrl: string; width: number; height: number }> {
   const [origImg, aiImg] = await Promise.all([loadImg(originalDataUrl), loadImg(aiDataUrl)]);
@@ -468,9 +515,10 @@ export async function preserveFacesAndUneditedPixels({
     ctx.drawImage(aiImg, 0, 0, w, h);
   }
 
-  if (!allowFaceChanges) {
+  if (!allowFaceChanges && allowPixelFaceStamp) {
     const localFaces = await detectLocalFaceBoxes(origImg);
-    const allFaces = [...localFaces, ...protectedFaceBoxes];
+    // Prefer browser FaceDetector tight boxes when available; otherwise use AI-detected tight face boxes
+    const allFaces = localFaces.length > 0 ? localFaces : protectedFaceBoxes;
     const uneditedFaces = allFaces.filter((fb) => {
       if (!preserveOutsideRegions || regions.length === 0) return true;
       // Restore face unless a user edit region specifically targets inside this face box
@@ -486,16 +534,17 @@ export async function preserveFacesAndUneditedPixels({
       fMask.width = w;
       fMask.height = h;
       const fctx = fMask.getContext('2d')!;
-      const fBlur = Math.max(8, Math.round(Math.min(w, h) * 0.012));
+      const fBlur = Math.max(4, Math.round(Math.min(w, h) * 0.007));
       fctx.filter = `blur(${fBlur}px)`;
       fctx.fillStyle = '#ffffff';
       for (const fb of uneditedFaces) {
-        const fx = fb.x * w;
-        const fy = fb.y * h;
-        const fw = fb.w * w;
-        const fh = fb.h * h;
+        // Inner facial core only (78% width x 82% height) so zero background around hair/ears leaks
+        const cx = (fb.x + fb.w / 2) * w;
+        const cy = (fb.y + fb.h / 2) * h;
+        const rx = Math.max(4, fb.w * w * 0.39);
+        const ry = Math.max(4, fb.h * h * 0.41);
         fctx.beginPath();
-        fctx.ellipse(fx + fw / 2, fy + fh / 2, fw / 2, fh / 2, 0, 0, Math.PI * 2);
+        fctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
         fctx.fill();
       }
       fctx.filter = 'none';

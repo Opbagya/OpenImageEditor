@@ -351,7 +351,7 @@ function buildCompositePrompt({
 }) {
   const sections: string[] = [];
   sections.push(
-    'ABSOLUTE RULE #1 — IDENTITY & FACE PRESERVATION: Preserve every person’s face, eyes, nose, mouth, smile, jawline, beard, glasses, hair, skin tone, and expression 100% IDENTICAL to the input photo. NEVER redraw, smooth, beautify, age, de-age, or alter any face unless the user explicitly asks to edit that face.'
+    'ABSOLUTE RULE #1 — IDENTITY & FACE PRESERVATION (NON-NEGOTIABLE): When generating or editing images based on my reference photo, keep my facial features and every person’s facial features 100% true to the original. Do NOT change facial structure, proportions, or unique characteristics. Do NOT modify the original expression, eyes, eyebrows, nose, lips, beard, glasses, or jawline. Do NOT beautify, reshape, smooth, or artificially enhance any face. Keep the original expression and natural skin texture exactly consistent with the reference. Maintain every person’s identity and make sure they remain instantly recognizable.'
   );
   if (prompt?.trim()) sections.push(`Primary instruction: ${prompt.trim()}`);
   if (style && style !== 'None') sections.push(`Visual style: ${style}`);
@@ -387,7 +387,10 @@ function buildCompositePrompt({
     'SCENE, SURROUNDINGS & CULTURAL/ARCHITECTURAL FIT: Before adding or modifying anything, carefully analyze the entire scene — the venue/location type (e.g., Indian luxury hotel lobby vs. Western minimalist boutique hotel vs. cozy home vs. snowy alpine outdoors vs. urban street), architecture, interior decor, furniture, cultural cues, time of day, and ambient lighting. Every added element (e.g., potted plant & planter material, chauffeur/person & uniform/attire, animal, prop, signage, or lettering) MUST authentically belong to that exact setting and regional/architectural style (for example, an indoor hotel lobby gets a manicured indoor architectural planter suited to that hotel, never a wild outdoor jungle bush). Match camera perspective, depth-of-field blur, lighting direction, color temperature, and ground/surface contact shadows so nothing ever looks pasted-on.'
   );
   sections.push(
-    'CRITICAL IDENTITY & FACE PRESERVATION: Preserve all faces 100% identically — do NOT alter facial structure, bone structure, jawline, eyes, nose, mouth, skin texture, skin tone, or likeness (unless explicitly asked). Keep all unedited details, lighting, and natural look completely unchanged outside the requested changes.'
+    'CLEAN SUBJECT CUTOUT (ZERO BACKGROUND LEAKAGE): When replacing or changing the background, cleanly separate every subject (hair, shoulders, arms, fingers, torso, clothing, shoes) down to the exact silhouette edge. NEVER leave behind halos, glowing patches, wall fragments, arches, shelves, furniture, or smears of the original background clinging to the subject. Seamlessly adapt edge lighting to the new environment.'
+  );
+  sections.push(
+    'CRITICAL IDENTITY & FACE PRESERVATION (REINFORCED): Keep facial features, structure, proportions, eyes, eyebrows, nose, lips, jawline, expression, and natural skin texture 100% consistent with the reference photo and close-up face references so every person remains instantly recognizable.'
   );
   return sections.join('\n\n');
 }
@@ -438,6 +441,13 @@ async function callGoogle({
   };
   addImg('Base image:', payload.baseImageDataUrl);
   addImg('Highlighted guide:', payload.annotatedDataUrl);
+  const faceRefs = Array.isArray(payload.faceReferences) ? payload.faceReferences : [];
+  faceRefs.forEach((fUrl, idx) => {
+    addImg(
+      `CLOSE-UP IDENTITY REFERENCE #${idx + 1} (keep this exact face, eyes, eyebrows, nose, lips, jawline, expression & natural skin texture 100% unchanged):`,
+      fUrl
+    );
+  });
   for (const att of (payload.attachments as AttachmentItem[]) || []) {
     addImg(`Reference ${att.tag}:`, att.dataUrl);
   }
