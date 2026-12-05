@@ -1690,8 +1690,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               />
             ))}
 
-            {/* AI Object Segmentation Overlay (only all boxes when Scan is active; otherwise ONLY the clicked object) */}
+            {/* AI Object Segmentation Overlay (hidden temporarily while drawing with Scan Brush so user can draw freely) */}
             {showDetectedObjects &&
+              !scanBrushActive &&
               [...detectedObjects]
                 .map((obj, idx) => ({ obj, num: idx + 1, area: obj.bbox.w * obj.bbox.h }))
                 .filter(({ obj }) => scanAllObjects || obj.id === selectedObjectId)
@@ -1983,6 +1984,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       onClick={() => {
                         setScanBrushPoints([]);
                         setScanBrushBbox(null);
+                        setScanBrushActive(false);
                       }}
                       aria-label="Cancel highlight"
                       className="p-1 rounded-full hover:bg-white/10 text-white/70 hover:text-white"
